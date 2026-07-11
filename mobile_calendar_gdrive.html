@@ -76,22 +76,22 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
 
 /* CALENDAR GRID */
 .cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:10px;}
-.cal-day-header{text-align:center;font-size:10px;font-weight:700;color:var(--muted);padding:4px 0;}
-.cal-cell{background:white;border-radius:8px;min-height:72px;padding:3px;border:1.5px solid transparent;cursor:pointer;position:relative;overflow:hidden;}
-.cal-cell:active{background:#f0f9ff;}
+.cal-day-header{text-align:center;font-size:10px;font-weight:700;color:var(--muted);padding:4px 0;position:sticky;top:0;background:var(--bg);z-index:2;}
+.cal-cell{background:white;border-radius:8px;min-height:110px;padding:4px 3px;border:1.5px solid transparent;position:relative;}
 .cal-cell.today{border-color:var(--pl);}
-.cal-cell.empty{background:transparent;cursor:default;}
-.cal-cell.has-events{box-shadow:0 1px 3px rgba(0,0,0,.08);}
-.cal-cell.dragging-over{border-color:var(--teal);background:#f0fdf4;}
-.cal-date-num{font-size:11px;font-weight:700;color:var(--text);text-align:center;margin-bottom:2px;line-height:1;}
-.cal-cell.today .cal-date-num{background:var(--primary);color:white;width:19px;height:19px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 2px;}
-.cal-event-row{font-size:8.5px;font-weight:600;line-height:1.25;padding:1px 2px;border-radius:3px;margin-bottom:1px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;cursor:pointer;}
-.cal-event-row.ev-normal{background:#dbeafe;color:#1e40af;}
-.cal-event-row.ev-done{background:#dcfce7;color:#166534;}
-.cal-event-row.ev-overdue{background:#fee2e2;color:#dc2626;}
-.cal-event-row.ev-planned{background:#fef3c7;color:#92400e;}
-.cal-event-row.dragging{opacity:.4;}
-.cal-more{font-size:8px;color:var(--muted);text-align:center;font-weight:600;}
+.cal-cell.empty{background:transparent;}
+.cal-cell.has-events{box-shadow:0 1px 4px rgba(0,0,0,.08);}
+.cal-cell.drag-target{border-color:var(--teal)!important;background:#f0fdf4!important;}
+.cal-date-num{font-size:11px;font-weight:700;color:var(--text);text-align:center;margin-bottom:3px;line-height:1;}
+.cal-cell.today .cal-date-num{background:var(--primary);color:white;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 3px;}
+.cal-ev{border-radius:4px;padding:3px 4px;margin-bottom:2px;border-right:3px solid transparent;touch-action:none;position:relative;}
+.cal-ev-name{font-size:9px;font-weight:700;line-height:1.2;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.cal-ev-type{font-size:8px;font-weight:500;line-height:1.1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;opacity:.8;}
+.cal-ev.en{background:#dbeafe;border-right-color:#2563eb;color:#1e40af;}
+.cal-ev.ed{background:#dcfce7;border-right-color:#10b981;color:#166534;}
+.cal-ev.eo{background:#fee2e2;border-right-color:#ef4444;color:#dc2626;}
+.cal-ev.ep{background:#fef3c7;border-right-color:#f59e0b;color:#92400e;}
+.cal-ev.dragging-src{opacity:.25;}
 
 /* SHEET */
 .sheet-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:100;align-items:flex-end;}
@@ -204,6 +204,7 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
       <div class="step-dot active" id="dot1"></div>
       <div class="step-dot" id="dot2"></div>
       <div class="step-dot" id="dot3"></div>
+      <div class="step-dot" id="dot4"></div>
     </div>
     <div id="step1">
       <button class="btn-google" onclick="loginGoogle()">
@@ -227,6 +228,20 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
         <input type="password" id="encPassInput" class="field-input pass" maxlength="6" inputmode="numeric" autocomplete="off" placeholder="••••••" oninput="document.getElementById('btnLogin').disabled=this.value.length<6">
       </div>
       <button class="btn-primary" id="btnLogin" onclick="doLogin()" disabled>🔓 כניסה</button>
+    </div>
+    <!-- שלב 4: בחירת משתמש + סיסמה -->
+    <div id="step4" style="display:none;">
+      <div class="field-group">
+        <label class="field-label">👤 בחר משתמש</label>
+        <div id="userList" style="border:2px solid var(--border);border-radius:12px;max-height:160px;overflow-y:auto;background:#f8fafc;margin-bottom:12px;"></div>
+      </div>
+      <div class="field-group" id="passFieldWrap" style="display:none;">
+        <label class="field-label">🔒 סיסמה אישית</label>
+        <input type="password" id="userPassInput" class="field-input pass"
+          maxlength="6" inputmode="numeric" autocomplete="off" placeholder="••••••"
+          oninput="document.getElementById('btnUserLogin').disabled=this.value.length<1">
+      </div>
+      <button class="btn-primary" id="btnUserLogin" onclick="doUserLogin()" disabled>✅ כניסה</button>
     </div>
     <div id="loginError"></div>
   </div>
@@ -285,7 +300,7 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
     <div class="modal-sub" id="detailSub"></div>
     <div id="detailContent"></div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('detailModal')">סגור</button>
+      <button class="btn-cancel" onclick="closeModal('detailModal');if(_detailFromDay){openDaySheet(_detailFromDay.dateKey,_detailFromDay.dayEv);}">← חזרה ליום</button>
       <button class="btn-assign" id="btnDetailAssign" onclick="openAssignFromDetail()">📅 שבץ תאריך</button>
     </div>
   </div>
@@ -329,10 +344,14 @@ let calYear      = new Date().getFullYear();
 let calMonth     = new Date().getMonth();
 let _assignTarget = null;
 let _detailTarget = null;
+let _detailFromDay  = null; // לחזרה מפירוט ליום
 let _autoRefreshTimer = null;
 let _lastSyncTime = null;
 let _isSyncing = false;
 let _dragState = null; // { pi, ri, procName, startX, startY, ghost }
+
+let _appSettings = {};
+let mobileUser   = null; // שם המשתמש שנבחר
 
 const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
 const HEB_DAYS   = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
@@ -342,7 +361,7 @@ const ENC_MAGIC  = "ENCV1:", ENC_SEP = ":", ENC_SALT_LEN = 32;
 // SCREENS & STEPS
 // ================================================================
 function showScreen(id){ document.querySelectorAll(".screen").forEach(s=>s.classList.remove("active")); document.getElementById(id).classList.add("active"); }
-function showStep(n){ [1,2,3].forEach(i=>{ document.getElementById("step"+i).style.display=i===n?"block":"none"; document.getElementById("dot"+i).classList.toggle("active",i<=n); }); }
+function showStep(n){ [1,2,3,4].forEach(i=>{ const el=document.getElementById("step"+i); if(el)el.style.display=i===n?"block":"none"; const dot=document.getElementById("dot"+i); if(dot)dot.classList.toggle("active",i<=n); }); }
 function showError(msg){ const el=document.getElementById("loginError"); el.textContent=msg; el.style.display="block"; }
 
 // ================================================================
@@ -417,17 +436,80 @@ async function doLogin(){
     const content=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
     if(!content.startsWith(ENC_MAGIC))throw new Error("הקובץ אינו מוצפן");
     await initEnc(pass,content);
-    patients=JSON.parse(await decryptText(content)).patients||[];
-    document.getElementById("headerUser").textContent=googleUser+" · "+selectedFile.name;
-    showScreen("appScreen");
-    renderCalendar(); renderWaiting();
-    startAutoRefresh();
+    const parsed=JSON.parse(await decryptText(content));
+    patients=parsed.patients||[];
+    _appSettings=parsed.appSettings||{};
+    // הצג רשימת משתמשים
+    showScreen("loginScreen");
+    buildUserList(_appSettings.users||[]);
+    showStep(4);
   }catch(e){
     showScreen("loginScreen"); showStep(3);
     showError(e.message.includes("סיסמ")||e.message.toLowerCase().includes("decrypt")?"❌ סיסמת הצפנה שגויה":"❌ "+e.message);
     document.getElementById("encPassInput").value="";
     document.getElementById("btnLogin").disabled=true;
   }
+}
+
+// ================================================================
+// USER LOGIN (step 4)
+// ================================================================
+function buildUserList(users){
+  const active=(users||[]).filter(u=>u.active!==false);
+  const listEl=document.getElementById("userList");
+  if(!active.length){
+    listEl.innerHTML='<div style="padding:12px;color:var(--muted);font-size:13px;text-align:center;">לא נמצאו משתמשים בקובץ</div>';
+    return;
+  }
+  listEl.innerHTML=active.map(u=>
+    `<div onclick="selectUser('${esc(u.name)}')" id="usr_${esc(u.name)}"
+      style="padding:11px 14px;font-size:14px;font-weight:600;cursor:pointer;border-bottom:1px solid var(--border);display:flex;align-items:center;gap:8px;">
+      👤 ${esc(u.name)} <span style="font-size:11px;color:var(--muted);font-weight:400;">${esc(u.role||'')}</span>
+    </div>`
+  ).join("");
+}
+
+function selectUser(name){
+  mobileUser=name;
+  document.querySelectorAll("[id^='usr_']").forEach(el=>el.style.background="");
+  const el=document.getElementById("usr_"+name);
+  if(el)el.style.background="#eff6ff";
+  document.getElementById("passFieldWrap").style.display="block";
+  document.getElementById("userPassInput").value="";
+  document.getElementById("btnUserLogin").disabled=true;
+  setTimeout(()=>document.getElementById("userPassInput").focus(),100);
+}
+
+async function doUserLogin(){
+  if(!mobileUser){ showError("יש לבחור משתמש"); return; }
+  const pass=document.getElementById("userPassInput").value;
+  const users=(_appSettings&&_appSettings.users)||[];
+  const user=users.find(u=>u.name===mobileUser&&u.active!==false);
+  if(!user){ showError("משתמש לא נמצא"); return; }
+
+  // אמת סיסמה – תמיכה בשני הפורמטים (hash חדש + טקסט ישן)
+  let ok=false;
+  if(user.passHash&&user.passSalt){
+    const hash=await hashPassword(pass, user.passSalt);
+    ok=(hash===user.passHash);
+  } else {
+    ok=(pass===user.pass);
+  }
+  if(!ok){ showError("❌ סיסמה שגויה"); document.getElementById("userPassInput").value=""; return; }
+
+  // כניסה מוצלחת
+  document.getElementById("loginError").style.display="none";
+  document.getElementById("headerUser").textContent=mobileUser+" · "+selectedFile.name;
+  showScreen("appScreen");
+  renderCalendar(); renderWaiting();
+  startAutoRefresh();
+}
+
+// PBKDF2 hash – זהה לאפליקציה הראשית
+async function hashPassword(password, saltHex){
+  const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(password),{name:"PBKDF2"},false,["deriveBits"]);
+  const bits=await crypto.subtle.deriveBits({name:"PBKDF2",salt:h2b(saltHex),iterations:100000,hash:"SHA-256"},km,256);
+  return Array.from(new Uint8Array(bits)).map(b=>b.toString(16).padStart(2,"0")).join("");
 }
 
 // ================================================================
@@ -524,41 +606,57 @@ function getCalEvents(){
 
 function renderCalendar(){
   document.getElementById("monthLabel").textContent=HEB_MONTHS[calMonth]+" "+calYear;
-  const events=getCalEvents(),today=getToday();
+  const events=getCalEvents(), today=getToday();
   const firstDay=new Date(calYear,calMonth,1).getDay();
   const days=new Date(calYear,calMonth+1,0).getDate();
   const grid=document.getElementById("calGrid"); grid.innerHTML="";
+
+  // כותרות ימים
   HEB_DAYS.forEach(d=>{ const h=document.createElement("div"); h.className="cal-day-header"; h.textContent=d; grid.appendChild(h); });
+
+  // תאים ריקים
   for(let e=0;e<firstDay;e++){ const el=document.createElement("div"); el.className="cal-cell empty"; grid.appendChild(el); }
+
+  // ימי החודש
   for(let day=1;day<=days;day++){
     const obj=new Date(calYear,calMonth,day); obj.setHours(0,0,0,0);
     const isToday=obj.getTime()===today.getTime();
-    const key=dKey(calYear,calMonth,day),dayEv=events[key]||[];
+    const key=dKey(calYear,calMonth,day), dayEv=events[key]||[];
+    const isFuture=key>=todayKey();
+
     const cell=document.createElement("div");
     cell.className="cal-cell"+(isToday?" today":"")+(dayEv.length?" has-events":"");
     cell.dataset.date=key;
-    cell.onclick=()=>openDaySheet(key,dayEv);
 
-    // Long press לגרירה
-    setupCellLongPress(cell, key, dayEv);
-
+    // מספר יום
     const num=document.createElement("div"); num.className="cal-date-num"; num.textContent=day; cell.appendChild(num);
 
-    // שמות פעולות בתא
-    const maxShow=3;
-    dayEv.slice(0,maxShow).forEach(ev=>{
-      const row=document.createElement("div");
-      const cls=ev.done?"ev-done":ev.overdue?"ev-overdue":ev.planned?"ev-planned":"ev-normal";
-      row.className="cal-event-row "+cls;
-      const shortName=ev.name.split(" ")[0]; // שם פרטי בלבד
-      row.textContent=shortName+" · "+ev.proc.procType;
-      row.onclick=(e)=>{ e.stopPropagation(); openDaySheet(key,dayEv); };
-      cell.appendChild(row);
+    // פעולות בתא
+    dayEv.forEach(ev=>{
+      const cls=ev.done?"ed":ev.overdue?"eo":ev.planned?"ep":"en";
+      const evEl=document.createElement("div");
+      evEl.className="cal-ev "+cls;
+      evEl.dataset.pi=ev.pi; evEl.dataset.ri=ev.ri;
+
+      const nameEl=document.createElement("div"); nameEl.className="cal-ev-name";
+      nameEl.textContent=ev.name.split(" ")[0]; // שם פרטי
+      const typeEl=document.createElement("div"); typeEl.className="cal-ev-type";
+      typeEl.textContent=ev.proc.procType+(ev.proc.parallelProc?" +"+ev.proc.parallelProc:"");
+      evEl.appendChild(nameEl); evEl.appendChild(typeEl);
+
+      // לחיצה רגילה → פרטים + שינוי תאריך
+      evEl.addEventListener("click", e=>{ e.stopPropagation(); openEvDetail(ev.pi,ev.ri,key,dayEv); });
+
+      // לחיצה ממושכת → גרירה לשיבוץ מחדש
+      if(!ev.done && isFuture) setupEvDrag(evEl, ev.pi, ev.ri, ev.name+" · "+ev.proc.procType);
+
+      cell.appendChild(evEl);
     });
-    if(dayEv.length>maxShow){
-      const more=document.createElement("div"); more.className="cal-more";
-      more.textContent="+ "+(dayEv.length-maxShow)+" נוספים"; cell.appendChild(more);
-    }
+
+    // תא מקבל גרירה
+    cell.addEventListener("touchmove", handleDragMove, {passive:false});
+    cell.addEventListener("touchend", handleDragEnd, {passive:true});
+
     grid.appendChild(cell);
   }
 }
@@ -567,50 +665,67 @@ function prevMonth(){ calMonth--; if(calMonth<0){calMonth=11;calYear--;} renderC
 function nextMonth(){ calMonth++; if(calMonth>11){calMonth=0;calYear++;} renderCalendar(); }
 
 // ================================================================
-// LONG PRESS + DRAG TO RESCHEDULE
+// DRAG TO RESCHEDULE - לחיצה ממושכת על פעולה + גרירה לתא אחר
 // ================================================================
-function setupCellLongPress(cell, dateKey, dayEv){
-  // תאים יכולים לקבל גרירה
-  cell.addEventListener("touchmove", handleDragMove, {passive:false});
-  cell.addEventListener("touchend", handleDragEnd, {passive:true});
+function setupEvDrag(evEl, pi, ri, label){
+  let pressTimer=null;
+
+  evEl.addEventListener("touchstart", e=>{
+    pressTimer=setTimeout(()=>{
+      pressTimer=null;
+      navigator.vibrate&&navigator.vibrate(50);
+      evEl.classList.add("dragging-src");
+      const t=e.touches[0];
+      startDrag(pi, ri, label, t.clientX, t.clientY, evEl);
+    }, 500);
+  }, {passive:true});
+
+  evEl.addEventListener("touchmove", ()=>{ if(pressTimer){clearTimeout(pressTimer);pressTimer=null;} }, {passive:true});
+  evEl.addEventListener("touchend",  ()=>{ if(pressTimer){clearTimeout(pressTimer);pressTimer=null;} }, {passive:true});
 }
 
-function startDrag(pi, ri, startX, startY, pName){
+function startDrag(pi, ri, label, x, y, srcEl){
+  // ghost
   const ghost=document.createElement("div");
   ghost.className="drag-ghost";
-  ghost.textContent="✋ "+pName;
-  ghost.style.left=startX+"px"; ghost.style.top=(startY-40)+"px";
+  ghost.textContent="✋ "+label;
+  ghost.style.cssText="position:fixed;z-index:9999;background:white;border:2px solid var(--teal);border-radius:8px;padding:6px 10px;font-size:11px;font-weight:700;color:var(--teal);box-shadow:0 8px 24px rgba(0,0,0,.2);pointer-events:none;";
+  ghost.style.left=(x-60)+"px"; ghost.style.top=(y-44)+"px";
   document.body.appendChild(ghost);
-  _dragState={pi,ri,procName:pName,ghost};
-  // הדגש כל התאים העתידיים
+
+  // הדגש תאים עתידיים
   document.querySelectorAll(".cal-cell:not(.empty)").forEach(c=>{
-    if(c.dataset.date&&c.dataset.date>=todayKey()) c.style.border="1.5px dashed var(--teal)";
+    if(c.dataset.date&&c.dataset.date>=todayKey()) c.style.outline="1.5px dashed #0d9488";
   });
+
+  _dragState={pi,ri,label,ghost,srcEl};
 }
 
 function handleDragMove(e){
   if(!_dragState)return;
   e.preventDefault();
-  const touch=e.touches[0];
-  _dragState.ghost.style.left=(touch.clientX-60)+"px";
-  _dragState.ghost.style.top=(touch.clientY-40)+"px";
+  const t=e.touches[0];
+  _dragState.ghost.style.left=(t.clientX-60)+"px";
+  _dragState.ghost.style.top=(t.clientY-44)+"px";
   // הדגש תא מתחת
-  document.querySelectorAll(".cal-cell.dragging-over").forEach(c=>c.classList.remove("dragging-over"));
-  const el=document.elementFromPoint(touch.clientX,touch.clientY);
+  document.querySelectorAll(".cal-cell.drag-target").forEach(c=>c.classList.remove("drag-target"));
+  const el=document.elementFromPoint(t.clientX, t.clientY);
   const cell=el&&el.closest(".cal-cell:not(.empty)");
-  if(cell&&cell.dataset.date&&cell.dataset.date>=todayKey()) cell.classList.add("dragging-over");
+  if(cell&&cell.dataset.date&&cell.dataset.date>=todayKey()) cell.classList.add("drag-target");
 }
 
 function handleDragEnd(e){
   if(!_dragState)return;
-  const touch=e.changedTouches[0];
+  const t=e.changedTouches[0];
   _dragState.ghost.remove();
-  document.querySelectorAll(".cal-cell").forEach(c=>{ c.style.border=""; c.classList.remove("dragging-over"); });
-  const el=document.elementFromPoint(touch.clientX,touch.clientY);
+  if(_dragState.srcEl) _dragState.srcEl.classList.remove("dragging-src");
+  document.querySelectorAll(".cal-cell").forEach(c=>{ c.style.outline=""; c.classList.remove("drag-target"); });
+
+  const el=document.elementFromPoint(t.clientX, t.clientY);
   const cell=el&&el.closest(".cal-cell:not(.empty)");
   if(cell&&cell.dataset.date&&cell.dataset.date>=todayKey()){
     const newDate=cell.dataset.date;
-    const {pi,ri}=_dragState;
+    const{pi,ri}=_dragState;
     const proc=patients[pi]&&patients[pi].procedures&&patients[pi].procedures[ri];
     if(proc){
       const step=getProcStep(proc);
@@ -618,7 +733,7 @@ function handleDragEnd(e){
       if(newDate!==oldDate){
         if(step===4)proc.step4_date=newDate; else proc.plannedDate=newDate;
         if(!proc.history)proc.history=[];
-        proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך שונה: "+fmtDate(oldDate)+" → "+fmtDate(newDate)+" (פלאפון)",user:googleUser||""});
+        proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך שונה: "+fmtDate(oldDate)+" → "+fmtDate(newDate)+" (מובייל)",user:mobileUser||googleUser||""});
         markDirty(pi,ri);
         renderCalendar(); renderWaiting();
         saveToGDrive();
@@ -629,19 +744,9 @@ function handleDragEnd(e){
   _dragState=null;
 }
 
-// Long press detection
-function addLongPress(el, pi, ri, pName){
-  let timer=null;
-  el.addEventListener("touchstart",e=>{
-    timer=setTimeout(()=>{
-      timer=null;
-      const t=e.touches[0];
-      navigator.vibrate&&navigator.vibrate(40);
-      startDrag(pi,ri,t.clientX,t.clientY,pName);
-    },500);
-  },{passive:true});
-  el.addEventListener("touchend",()=>{ if(timer){clearTimeout(timer);timer=null;} },{passive:true});
-  el.addEventListener("touchmove",()=>{ if(timer){clearTimeout(timer);timer=null;} },{passive:true});
+// פתיחת פרטי פעולה מלוח השנה
+function openEvDetail(pi, ri, dateKey, dayEv){
+  openDaySheet(dateKey, dayEv);
 }
 
 // ================================================================
@@ -667,11 +772,20 @@ function openDaySheet(dateKey, dayEv){
       const bar=document.createElement("div"); bar.className="proc-color-bar"; bar.style.background=barColor; item.appendChild(bar);
 
       const info=document.createElement("div"); info.className="proc-info";
-      info.innerHTML='<div class="proc-name">'+esc(ev.name)+'</div>'
-        +'<span class="proc-type-badge">'+esc(procName(ev.proc))+'</span>'
-        +(ev.proc.performingDoctor?'<div class="proc-meta">🩺 '+esc(ev.proc.performingDoctor)+'</div>':"")
-        +(icons?'<div class="proc-meta">'+icons+'</div>':"")
-        +'<div class="proc-meta">'+stepLabel(step)+'</div>';
+      // לחיצה על שם → פירוט מלא
+      const nameEl=document.createElement("div"); nameEl.className="proc-name";
+      nameEl.textContent=ev.name;
+      nameEl.style.cssText="cursor:pointer;text-decoration:underline dotted #94a3b8;";
+      nameEl.onclick=(e)=>{ e.stopPropagation(); closeSheet("daySheet"); openDetailModal(ev.pi,ev.ri,dateKey,dayEv); };
+      info.appendChild(nameEl);
+      info.innerHTML+=`<span class="proc-type-badge">${esc(procName(ev.proc))}</span>`
+        +(ev.proc.performingDoctor?`<div class="proc-meta">🩺 ${esc(ev.proc.performingDoctor)}</div>`:"")
+        +(icons?`<div class="proc-meta">${icons}</div>`:"")
+        +`<div class="proc-meta">${stepLabel(step)}</div>`;
+      // הכנס שם בחזרה (innerHTML איפס)
+      info.querySelector(".proc-name").textContent=ev.name;
+      info.querySelector(".proc-name").style.cssText="cursor:pointer;text-decoration:underline dotted #94a3b8;";
+      info.querySelector(".proc-name").onclick=(e)=>{ e.stopPropagation(); closeSheet("daySheet"); openDetailModal(ev.pi,ev.ri,dateKey,dayEv); };
       item.appendChild(info);
 
       if(badge){ const b=document.createElement("div"); b.innerHTML=badge; item.appendChild(b.firstChild); }
@@ -688,8 +802,6 @@ function openDaySheet(dateKey, dayEv){
         const remBtn=document.createElement("button"); remBtn.className="btn-sheet-remove"; remBtn.textContent="🗑";
         remBtn.onclick=()=>updateDateFromSheet(ev.pi,ev.ri,"",ev.planned);
         dateRow.appendChild(lbl); dateRow.appendChild(inp); dateRow.appendChild(saveBtn); dateRow.appendChild(remBtn);
-        // Long press לגרירה
-        addLongPress(item, ev.pi, ev.ri, ev.name+" · "+ev.proc.procType);
         content.appendChild(item); content.appendChild(dateRow);
       } else {
         content.appendChild(item);
@@ -714,7 +826,7 @@ async function updateDateFromSheet(pi,ri,newDate,isPlanned){
   const oldDate=isPlanned?proc.plannedDate:proc.step4_date;
   if(isPlanned)proc.plannedDate=newDate; else proc.step4_date=newDate;
   if(!proc.history)proc.history=[];
-  proc.history.unshift({date:fmtDate(todayKey()),msg:newDate?"תאריך עודכן: "+fmtDate(newDate)+" (פלאפון)":"תאריך הוסר (פלאפון)",user:googleUser||""});
+  proc.history.unshift({date:fmtDate(todayKey()),msg:newDate?"תאריך עודכן: "+fmtDate(newDate)+" (מובייל · "+( mobileUser||googleUser||"")+")":"תאריך הוסר (מובייל)",user:mobileUser||googleUser||""});
   markDirty(pi,ri);
   closeSheet("daySheet");
   renderCalendar(); renderWaiting();
@@ -773,7 +885,8 @@ function renderWaiting(){
 // ================================================================
 // DETAIL MODAL
 // ================================================================
-function openDetailModal(pi,ri){
+function openDetailModal(pi,ri,dateKey,dayEv){
+  _detailFromDay=dateKey?{dateKey,dayEv}:null;
   const pt=patients[pi],proc=pt&&pt.procedures&&pt.procedures[ri]; if(!proc)return;
   _detailTarget={pi,ri};
   document.getElementById("detailTitle").textContent=esc(pt.name);
@@ -853,7 +966,7 @@ async function confirmAssign(){
   const{pi,ri,proc}=_assignTarget,s=getProcStep(proc);
   if(s===4)proc.step4_date=newDate; else proc.plannedDate=newDate;
   if(!proc.history)proc.history=[];
-  proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך נקבע: "+fmtDate(newDate)+" (פלאפון)",user:googleUser||""});
+  proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך נקבע: "+fmtDate(newDate)+" (מובייל)",user:mobileUser||googleUser||""});
   markDirty(pi,ri);
   closeModal("assignModal"); renderCalendar(); renderWaiting();
   await saveToGDrive();
@@ -908,7 +1021,18 @@ async function saveToGDrive(){
     await gPatch(selectedFile.id, await encryptText(JSON.stringify(freshData)));
     _lastSyncTime=new Date(); updateSyncStatus();
     showToast("✅ נשמר");
-  }catch(e){ showToast("❌ "+e.message); console.error("save error:",e); }
+  }catch(e){
+    if(e.message.includes("401")||e.message.includes("403")){
+      showToast("⚠️ פג תוקף החיבור - מתחבר מחדש...");
+      setTimeout(()=>reAuthGoogle(), 1500);
+    } else if(!navigator.onLine){
+      showToast("📵 אין חיבור לאינטרנט - השינוי יישמר בפעם הבאה");
+      _pendingSave=true;
+    } else {
+      showToast("❌ שגיאת שמירה: "+e.message);
+    }
+    console.error("save error:",e);
+  }
   finally{ sav.classList.remove("show"); }
 }
 
@@ -921,6 +1045,36 @@ function markDirty(pi, ri){
   if(!_dirtyRiMap[pi]) _dirtyRiMap[pi]=[];
   if(!_dirtyRiMap[pi].includes(ri)) _dirtyRiMap[pi].push(ri);
 }
+
+// ================================================================
+// TOKEN REFRESH + OFFLINE
+// ================================================================
+let _pendingSave=false;
+
+function reAuthGoogle(){
+  if(!window.google||!window.google.accounts)return;
+  google.accounts.oauth2.initTokenClient({
+    client_id:GOOGLE_CLIENT_ID,
+    scope:"https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
+    callback:async(resp)=>{
+      if(resp.error){ showToast("❌ כניסה מחדש נכשלה"); return; }
+      googleToken=resp.access_token;
+      showToast("✅ מחובר מחדש");
+      if(_pendingSave){ _pendingSave=false; await saveToGDrive(); }
+    }
+  }).requestAccessToken({prompt:""});
+}
+
+// האזן לחזרת חיבור
+window.addEventListener("online",()=>{
+  if(_pendingSave){ _pendingSave=false; saveToGDrive(); showToast("🔄 מסנכרן..."); }
+});
+window.addEventListener("offline",()=>{ showToast("📵 אין חיבור לאינטרנט"); });
+
+// בדוק תוקף Token כל 50 דקות
+setInterval(()=>{
+  if(googleToken) reAuthGoogle();
+}, 50*60*1000);
 
 // ================================================================
 // UI
