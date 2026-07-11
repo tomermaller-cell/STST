@@ -193,10 +193,14 @@
       <p style="font-size:14px;font-weight:700;color:var(--text);margin:0 0 12px;">✅ מחובר: <span id="googleUserName" style="color:var(--primary);"></span></p>
       <div class="field-group">
         <label class="field-label">📂 בחר קובץ נתונים מ-Google Drive</label>
+        <div style="display:flex;gap:8px;margin-bottom:8px;">
+          <input type="text" id="fileSearchInput" class="field-input" style="font-size:14px;padding:9px 12px;"
+            placeholder="חפש לפי שם קובץ..." oninput="searchFiles(this.value)">
+        </div>
         <div class="file-list" id="fileList">
           <div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">⏳ טוען...</div>
         </div>
-        <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">קבצי JSON ב-My Drive</p>
+        <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">מחפש בכל Google Drive</p>
       </div>
       <button class="btn-primary" onclick="proceedToStep3()" id="btnStep2Next" disabled>המשך ←</button>
     </div>
@@ -341,7 +345,7 @@ function loginGoogle() {
 
   const client = google.accounts.oauth2.initTokenClient({
     client_id: GOOGLE_CLIENT_ID,
-    scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
+    scope: "https://www.googleapis.com/auth/drive https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
     callback: async (response) => {
       if (response.error) {
         showError("שגיאת כניסה: " + response.error);
@@ -387,16 +391,52 @@ async function gPatch(fileId, content) {
   return r.json();
 }
 
-async function loadFileList() {
+let _searchTimer = null;
+function searchFiles(val) {
+  clearTimeout(_searchTimer);
+  _searchTimer = setTimeout(() => loadFileList(val), 400);
+}
+
+async function loadFileList(searchTerm) {
   const listEl = document.getElementById("fileList");
   listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">⏳ טוען...</div>';
   try {
+    const fileName = (searchTerm && searchTerm.trim()) ? searchTerm.trim() : "patients.json";
+    const q = "name = '" + fileName.replace(/'/g,"\\'") + "' and trashed=false";
     const data = await gGet(
-      "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fjson'+and+trashed%3Dfalse&fields=files(id,name,modifiedTime)&orderBy=modifiedTime+desc&pageSize=30"
+      "https://www.googleapis.com/drive/v3/files?q=" + encodeURIComponent(q) +
+      "&fields=files(id,name,parents,modifiedTime)&orderBy=modifiedTime+desc&pageSize=50"
     );
     const files = data.files || [];
     if (!files.length) {
-      listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">לא נמצאו קבצי JSON ב-Drive</div>';
+      listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">לא נמצא קובץ בשם "' + esc(fileName) + '"</div>';
+      return;
+    }
+
+    // קבל שמות תיקיות עבור כל קובץ
+    const folderIds = [...new Set(files.flatMap(f => f.parents || []))];
+    const folderNames = {};
+    await Promise.all(folderIds.map(async fid => {
+      try {
+        const folder = await gGet("https://www.googleapis.com/drive/v3/files/" + fid + "?fields=name");
+        folderNames[fid] = folder.name;
+      } catch(e) { folderNames[fid] = fid; }
+    }));
+
+    listEl.innerHTML = files.map(f => {
+      const parentId = f.parents && f.parents[0];
+      const folderName = parentId ? (folderNames[parentId] || "Drive") : "My Drive";
+      const modified = f.modifiedTime ? new Date(f.modifiedTime).toLocaleDateString("he-IL") : "";
+      return `<div class="file-item" onclick="selectFile('${esc(f.id)}','${esc(f.name)}')" id="fi_${esc(f.id)}">
+        <span style="font-size:16px;">📄</span>
+        <div style="flex:1;min-width:0;">
+          <div style="font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</div>
+          <div style="font-size:11px;color:var(--muted);margin-top:2px;">📁 ${esc(folderName)} · ${modified}</div>
+        </div>
+      </div>`;
+    }).join("");
+    if (!files.length) {
+      listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">לא נמצאו תוצאות</div>';
       return;
     }
     listEl.innerHTML = files.map(f =>
