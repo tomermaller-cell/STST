@@ -276,6 +276,7 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
     <div class="header-right">
       <div class="sync-status" id="syncStatus"></div>
       <button class="btn-icon" onclick="manualRefresh()" title="רענן">↻</button>
+      <button class="btn-icon" onclick="confirmLogout()" title="יציאה" style="background:rgba(239,68,68,.25);">⏻</button>
     </div>
   </div>
   <div class="tab-content">
@@ -294,6 +295,19 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
   <div class="tab-bar">
     <button class="tab-btn active" id="tabBtnCal" onclick="switchTab('cal')"><span class="ti">📅</span>לוח שנה</button>
     <button class="tab-btn" id="tabBtnWaiting" onclick="switchTab('waiting')"><span class="ti">📋</span>ממתינים<span class="tab-badge" id="waitingBadge" style="display:none;"></span></button>
+  </div>
+</div>
+
+<!-- LOGOUT CONFIRM -->
+<div class="modal-overlay" id="logoutModal" onclick="if(event.target===this)closeModal('logoutModal')">
+  <div class="modal-card" style="max-width:300px;text-align:center;">
+    <div style="font-size:36px;margin-bottom:8px;">⏻</div>
+    <div class="modal-title" style="text-align:center;">יציאה מהמערכת</div>
+    <div class="modal-sub" style="text-align:center;">האם לצאת?</div>
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeModal('logoutModal')">ביטול</button>
+      <button class="btn-confirm" style="background:var(--danger);" onclick="doLogout()">יציאה</button>
+    </div>
   </div>
 </div>
 
@@ -542,6 +556,7 @@ async function doUserLogin(){
   showScreen("appScreen");
   renderCalendar(); renderWaiting();
   startAutoRefresh();
+  resetInactivityTimer();
 }
 
 // PBKDF2 hash – זהה לאפליקציה הראשית
@@ -1226,8 +1241,60 @@ function switchTab(tab){
 }
 function showToast(msg,ms=2200){ const t=document.getElementById("statusToast"); t.textContent=msg; t.classList.add("show"); setTimeout(()=>t.classList.remove("show"),ms); }
 
-// עדכון תצוגת "עודכן לפני X שניות" כל שניה
+// עדכון תצוגת "עודכן לפני X שניות" כל 10 שניות
 setInterval(updateSyncStatus, 10000);
+
+// ================================================================
+// LOGOUT + AUTO TIMEOUT
+// ================================================================
+const INACTIVITY_MS = 15 * 60 * 1000; // 15 דקות
+let _inactivityTimer = null;
+let _warningTimer    = null;
+
+function resetInactivityTimer(){
+  clearTimeout(_inactivityTimer);
+  clearTimeout(_warningTimer);
+  // אזהרה דקה לפני
+  _warningTimer = setTimeout(()=>{
+    showToast("⚠️ האפליקציה תיסגר בעוד דקה", 10000);
+  }, INACTIVITY_MS - 60000);
+  // יציאה אוטומטית
+  _inactivityTimer = setTimeout(()=>{
+    doLogout(true);
+  }, INACTIVITY_MS);
+}
+
+// הפעל timer רק כשהאפליקציה פתוחה
+["touchstart","touchmove","click","keydown"].forEach(ev=>{
+  document.addEventListener(ev, ()=>{
+    if(document.getElementById("appScreen").classList.contains("active")){
+      resetInactivityTimer();
+    }
+  }, {passive:true});
+});
+
+function confirmLogout(){
+  openModal("logoutModal");
+}
+
+function doLogout(auto=false){
+  closeModal("logoutModal");
+  clearTimeout(_inactivityTimer);
+  clearTimeout(_warningTimer);
+  if(_autoRefreshTimer) clearInterval(_autoRefreshTimer);
+  // נקה נתונים מהזיכרון
+  patients=[];
+  googleToken=null;
+  mobileUser=null;
+  selectedFile=null;
+  encKey=null;
+  encSaltHex="";
+  _hasPendingChanges=false;
+  // חזור למסך כניסה
+  showScreen("loginScreen");
+  showStep(1);
+  if(auto) showToast("🔒 יצאת אוטומטית עקב חוסר פעילות");
+}
 </script>
 <script>
 // ביטול Service Workers ישנים שעלולים להגיש תוכן מ-cache
