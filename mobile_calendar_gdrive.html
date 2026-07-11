@@ -2,6 +2,9 @@
 <html lang="he" dir="rtl">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <title>תוכנית פעולות</title>
@@ -443,10 +446,26 @@ async function doLogin(){
   showScreen("loadingScreen");
   document.getElementById("loadingText").textContent="פותח קובץ נתונים...";
   try{
-    const content=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
-    if(!content.startsWith(ENC_MAGIC))throw new Error("הקובץ אינו מוצפן");
-    await initEnc(pass,content);
-    const parsed=JSON.parse(await decryptText(content));
+    document.getElementById("loadingText").textContent="קורא נתונים מ-Drive...";
+    // קריאה ראשונה
+    const content1=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+    if(!content1.startsWith(ENC_MAGIC))throw new Error("הקובץ אינו מוצפן");
+    await initEnc(pass,content1);
+    const parsed1=JSON.parse(await decryptText(content1));
+
+    // המתן 2 שניות וקרא שוב – Drive עלול להחזיר גרסה ישנה בקריאה הראשונה
+    document.getElementById("loadingText").textContent="מוודא נתונים עדכניים...";
+    await new Promise(r=>setTimeout(r,2000));
+    let parsed=parsed1;
+    try{
+      const content2=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+      const parsed2=JSON.parse(await decryptText(content2));
+      // קח את הגרסה החדשה יותר לפי _version
+      const v1=parsed1._version||0, v2=parsed2._version||0;
+      parsed = v2>=v1 ? parsed2 : parsed1;
+      console.log("Version check: v1="+v1+", v2="+v2+", using v"+Math.max(v1,v2));
+    }catch(e2){ console.warn("Second read failed, using first:", e2.message); }
+
     patients=parsed.patients||[];
     _appSettings=parsed.appSettings||{};
     // הצג רשימת משתמשים
@@ -575,11 +594,20 @@ async function silentRefresh(){
   try{
     const content=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
     const data=JSON.parse(await decryptText(content));
-    patients=data.patients||[];
-    _lastSyncTime=new Date();
-    updateSyncStatus();
-    renderCalendar(); renderWaiting();
-    console.log("silentRefresh: loaded", patients.length, "patients");
+    const newVersion=data._version||0;
+    const curVersion=_lastLoadedVersion||0;
+    // אם הגרסה לא השתנתה – אין צורך לעדכן תצוגה
+    if(newVersion>0 && newVersion===curVersion){
+      console.log("silentRefresh: no change (v"+newVersion+")");
+      _lastSyncTime=new Date(); updateSyncStatus();
+    } else {
+      patients=data.patients||[];
+      _lastLoadedVersion=newVersion;
+      _lastSyncTime=new Date();
+      updateSyncStatus();
+      renderCalendar(); renderWaiting();
+      console.log("silentRefresh: updated to v"+newVersion+", patients:", patients.length);
+    }
   }catch(e){ console.warn("silent refresh failed:",e.message); }
   finally{ _isSyncing=false; }
 }
@@ -1117,10 +1145,12 @@ async function saveToGDrive(){
 
     _hasPendingChanges = false;
     _lastSyncTime = new Date();
+    // עדכן גרסה – freshData._version הוא הגרסה שקראנו, אחרי שמירה הגרסה עלתה ב-1
+    _lastLoadedVersion = (freshData._version||0);
     updateSyncStatus();
     renderCalendar(); renderWaiting();
     showToast("✅ נשמר ב-Drive");
-    console.log("✅ Saved to Drive successfully, patients:", patients.length);
+    console.log("✅ Saved successfully");
 
   }catch(e){
     console.error("Save error:", e);
@@ -1183,6 +1213,18 @@ function showToast(msg,ms=2200){ const t=document.getElementById("statusToast");
 
 // עדכון תצוגת "עודכן לפני X שניות" כל שניה
 setInterval(updateSyncStatus, 10000);
+</script>
+<script>
+// ביטול Service Workers ישנים שעלולים להגיש תוכן מ-cache
+if("serviceWorker" in navigator){
+  navigator.serviceWorker.getRegistrations().then(regs=>{
+    regs.forEach(r=>r.unregister());
+  });
+}
+// אם הדף נטען מ-cache – reload
+if(performance && performance.navigation && performance.navigation.type === 2){
+  location.reload(true);
+}
 </script>
 </body>
 </html>
