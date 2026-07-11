@@ -75,13 +75,20 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
 .month-btn:active{background:var(--border);}
 
 /* CALENDAR GRID */
-.cal-grid{display:grid;grid-template-columns:repeat(7,1fr);gap:2px;margin-bottom:10px;}
+.cal-grid{display:grid;grid-template-columns:repeat(5,1fr) 0.42fr 0.42fr;gap:2px;margin-bottom:10px;}
 .cal-day-header{text-align:center;font-size:10px;font-weight:700;color:var(--muted);padding:4px 0;position:sticky;top:0;background:var(--bg);z-index:2;}
 .cal-cell{background:white;border-radius:8px;min-height:110px;padding:4px 3px;border:1.5px solid transparent;position:relative;}
 .cal-cell.today{border-color:var(--pl);}
 .cal-cell.empty{background:transparent;}
 .cal-cell.has-events{box-shadow:0 1px 4px rgba(0,0,0,.08);}
 .cal-cell.drag-target{border-color:var(--teal)!important;background:#f0fdf4!important;}
+.cal-cell.weekend{background:#f8fafc;min-height:110px;}
+.cal-cell.weekend .cal-ev{display:none;}
+.cal-cell.weekend .cal-ev-dot{width:6px;height:6px;border-radius:50%;background:var(--pl);display:inline-block;margin:1px;}
+.cal-cell.weekend .cal-ev-dot.ed{background:var(--ok);}
+.cal-cell.weekend .cal-ev-dot.eo{background:var(--danger);}
+.cal-cell.weekend .cal-ev-dot.ep{background:var(--warn);}
+.cal-cell.weekend-dots{display:flex;flex-wrap:wrap;gap:2px;justify-content:center;padding:2px;}
 .cal-date-num{font-size:11px;font-weight:700;color:var(--text);text-align:center;margin-bottom:3px;line-height:1;}
 .cal-cell.today .cal-date-num{background:var(--primary);color:white;width:20px;height:20px;border-radius:50%;display:flex;align-items:center;justify-content:center;margin:0 auto 3px;}
 .cal-ev{border-radius:4px;padding:3px 4px;margin-bottom:2px;border-right:3px solid transparent;touch-action:none;position:relative;}
@@ -103,9 +110,12 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
 .sheet-subtitle{font-size:11px;color:var(--muted);font-weight:500;margin-top:2px;}
 
 /* PROC ITEM IN SHEET */
-.proc-item{padding:12px 18px;border-bottom:1px solid var(--bg);display:flex;align-items:center;gap:10px;cursor:pointer;position:relative;}
-.proc-item:last-child{border-bottom:none;}
-.proc-item.long-press{background:#f0fdf4;}
+.proc-item{padding:10px 14px;border-bottom:1px solid var(--bg);display:flex;align-items:center;gap:10px;position:relative;background:white;border-radius:10px;margin:4px 12px;box-shadow:0 1px 3px rgba(0,0,0,.06);}
+.proc-item.drag-over-top{border-top:2px solid var(--teal);}
+.proc-item.drag-over-bot{border-bottom:2px solid var(--teal);}
+.proc-item.dragging-item{opacity:.35;background:#f0fdf4;}
+.proc-order-num{font-size:13px;font-weight:800;color:var(--muted);min-width:18px;text-align:center;flex-shrink:0;}
+.proc-drag-handle{font-size:20px;color:#cbd5e1;padding:0 2px;cursor:grab;flex-shrink:0;touch-action:none;user-select:none;}
 .proc-color-bar{width:4px;border-radius:2px;flex-shrink:0;align-self:stretch;min-height:40px;}
 .proc-info{flex:1;min-width:0;}
 .proc-name{font-size:14px;font-weight:700;margin-bottom:2px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
@@ -294,13 +304,13 @@ body{margin:0;padding:0;font-family:-apple-system,'Segoe UI',system-ui,sans-seri
 </div>
 
 <!-- DETAIL MODAL (waiting card detail) -->
-<div class="modal-overlay" id="detailModal" onclick="if(event.target===this)closeModal('detailModal')">
+<div class="modal-overlay" id="detailModal" onclick="if(event.target===this){closeModal('detailModal');if(_detailFromDay)openDaySheet(_detailFromDay.dateKey,_detailFromDay.dayEv);}">
   <div class="modal-card">
     <div class="modal-title" id="detailTitle"></div>
     <div class="modal-sub" id="detailSub"></div>
     <div id="detailContent"></div>
     <div class="modal-actions">
-      <button class="btn-cancel" onclick="closeModal('detailModal');if(_detailFromDay){openDaySheet(_detailFromDay.dateKey,_detailFromDay.dayEv);}">← חזרה ליום</button>
+      <button class="btn-cancel" onclick="closeModal('detailModal')">סגור</button>
       <button class="btn-assign" id="btnDetailAssign" onclick="openAssignFromDetail()">📅 שבץ תאריך</button>
     </div>
   </div>
@@ -624,12 +634,28 @@ function renderCalendar(){
     const key=dKey(calYear,calMonth,day), dayEv=events[key]||[];
     const isFuture=key>=todayKey();
 
+    const dow2=new Date(calYear,calMonth,day).getDay();
+    const isWeekend=(dow2===5||dow2===6); // שישי=5, שבת=6
     const cell=document.createElement("div");
-    cell.className="cal-cell"+(isToday?" today":"")+(dayEv.length?" has-events":"");
+    cell.className="cal-cell"+(isToday?" today":"")+(dayEv.length?" has-events":"")+(isWeekend?" weekend":"");
     cell.dataset.date=key;
 
     // מספר יום
     const num=document.createElement("div"); num.className="cal-date-num"; num.textContent=day; cell.appendChild(num);
+
+    // שישי/שבת – רק נקודות
+    if(isWeekend && dayEv.length>0){
+      const dots=document.createElement("div"); dots.className="weekend-dots";
+      dayEv.forEach(ev=>{
+        const cls=ev.done?"ed":ev.overdue?"eo":ev.planned?"ep":"en";
+        const dot=document.createElement("span"); dot.className="cal-ev-dot "+cls; dots.appendChild(dot);
+      });
+      cell.appendChild(dots);
+      cell.addEventListener("touchmove", handleDragMove, {passive:false});
+      cell.addEventListener("touchend", handleDragEnd, {passive:true});
+      grid.appendChild(cell);
+      continue;
+    }
 
     // פעולות בתא
     dayEv.forEach(ev=>{
@@ -639,16 +665,19 @@ function renderCalendar(){
       evEl.dataset.pi=ev.pi; evEl.dataset.ri=ev.ri;
 
       const nameEl=document.createElement("div"); nameEl.className="cal-ev-name";
-      nameEl.textContent=ev.name.split(" ")[0]; // שם פרטי
+      const orderNum=ev.proc.calOrder||"";
+      nameEl.textContent=(orderNum?orderNum+". ":"")+ev.name; // שם מלא
       const typeEl=document.createElement("div"); typeEl.className="cal-ev-type";
-      typeEl.textContent=ev.proc.procType+(ev.proc.parallelProc?" +"+ev.proc.parallelProc:"");
+      const icons2=(ev.proc.withTEE?"🔊":"")+(ev.proc.withAnesthesia?"⚕️":"");
+      typeEl.textContent=ev.proc.procType+(ev.proc.parallelProc?" +"+ev.proc.parallelProc:"")+(icons2?" "+icons2:"");
       evEl.appendChild(nameEl); evEl.appendChild(typeEl);
 
-      // לחיצה רגילה → פרטים + שינוי תאריך
-      evEl.addEventListener("click", e=>{ e.stopPropagation(); openEvDetail(ev.pi,ev.ri,key,dayEv); });
-
-      // לחיצה ממושכת → גרירה לשיבוץ מחדש
-      if(!ev.done && isFuture) setupEvDrag(evEl, ev.pi, ev.ri, ev.name+" · "+ev.proc.procType);
+      // לחיצה ממושכת → גרירה (חייב לפני click listener)
+      if(!ev.done && isFuture) setupEvDrag(evEl, ev.pi, ev.ri, ev.name+" · "+ev.proc.procType, key, dayEv);
+      else {
+        // אם לא ניתן לגרור - פשוט לחיצה
+        evEl.addEventListener("click", e=>{ e.stopPropagation(); openDaySheet(key,dayEv); });
+      }
 
       cell.appendChild(evEl);
     });
@@ -667,12 +696,15 @@ function nextMonth(){ calMonth++; if(calMonth>11){calMonth=0;calYear++;} renderC
 // ================================================================
 // DRAG TO RESCHEDULE - לחיצה ממושכת על פעולה + גרירה לתא אחר
 // ================================================================
-function setupEvDrag(evEl, pi, ri, label){
+function setupEvDrag(evEl, pi, ri, label, dateKey, dayEv){
   let pressTimer=null;
+  let didDrag=false;
 
   evEl.addEventListener("touchstart", e=>{
+    didDrag=false;
     pressTimer=setTimeout(()=>{
       pressTimer=null;
+      didDrag=true;
       navigator.vibrate&&navigator.vibrate(50);
       evEl.classList.add("dragging-src");
       const t=e.touches[0];
@@ -680,8 +712,16 @@ function setupEvDrag(evEl, pi, ri, label){
     }, 500);
   }, {passive:true});
 
-  evEl.addEventListener("touchmove", ()=>{ if(pressTimer){clearTimeout(pressTimer);pressTimer=null;} }, {passive:true});
-  evEl.addEventListener("touchend",  ()=>{ if(pressTimer){clearTimeout(pressTimer);pressTimer=null;} }, {passive:true});
+  evEl.addEventListener("touchmove", ()=>{
+    if(pressTimer){clearTimeout(pressTimer);pressTimer=null;}
+  }, {passive:true});
+
+  evEl.addEventListener("touchend", ()=>{
+    if(pressTimer){clearTimeout(pressTimer);pressTimer=null;}
+    // אם לא הייתה גרירה – פתח חלונית
+    if(!didDrag){ setTimeout(()=>openDaySheet(dateKey,dayEv),10); }
+    didDrag=false;
+  }, {passive:true});
 }
 
 function startDrag(pi, ri, label, x, y, srcEl){
@@ -693,10 +733,7 @@ function startDrag(pi, ri, label, x, y, srcEl){
   ghost.style.left=(x-60)+"px"; ghost.style.top=(y-44)+"px";
   document.body.appendChild(ghost);
 
-  // הדגש תאים עתידיים
-  document.querySelectorAll(".cal-cell:not(.empty)").forEach(c=>{
-    if(c.dataset.date&&c.dataset.date>=todayKey()) c.style.outline="1.5px dashed #0d9488";
-  });
+  // ללא הדגשה – תא יעד מסומן בזמן מעבר בלבד
 
   _dragState={pi,ri,label,ghost,srcEl};
 }
@@ -719,7 +756,7 @@ function handleDragEnd(e){
   const t=e.changedTouches[0];
   _dragState.ghost.remove();
   if(_dragState.srcEl) _dragState.srcEl.classList.remove("dragging-src");
-  document.querySelectorAll(".cal-cell").forEach(c=>{ c.style.outline=""; c.classList.remove("drag-target"); });
+  document.querySelectorAll(".cal-cell").forEach(c=>{ c.classList.remove("drag-target"); });
 
   const el=document.elementFromPoint(t.clientX, t.clientY);
   const cell=el&&el.closest(".cal-cell:not(.empty)");
@@ -733,7 +770,7 @@ function handleDragEnd(e){
       if(newDate!==oldDate){
         if(step===4)proc.step4_date=newDate; else proc.plannedDate=newDate;
         if(!proc.history)proc.history=[];
-        proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך שונה: "+fmtDate(oldDate)+" → "+fmtDate(newDate)+" (מובייל)",user:mobileUser||googleUser||""});
+        proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך שונה: "+fmtDate(oldDate)+" ← "+fmtDate(newDate)+" · מובייל",user:mobileUser||googleUser||""});
         markDirty(pi,ri);
         renderCalendar(); renderWaiting();
         saveToGDrive();
@@ -752,6 +789,9 @@ function openEvDetail(pi, ri, dateKey, dayEv){
 // ================================================================
 // DAY SHEET
 // ================================================================
+// ── מצב גרירה בתוך חלונית היום ──
+let _sheetDrag = null; // { fromIdx, items:[] }
+
 function openDaySheet(dateKey, dayEv){
   const [y,m,d]=dateKey.split("-").map(Number),dow=new Date(y,m-1,d).getDay();
   document.getElementById("sheetTitleText").textContent="יום "+HEB_DAYS[dow]+", "+d+" ב"+HEB_MONTHS[m-1]+" "+y;
@@ -759,65 +799,132 @@ function openDaySheet(dateKey, dayEv){
   const content=document.getElementById("sheetContent"); content.innerHTML="";
   if(!dayEv.length){
     content.innerHTML='<div class="empty-state" style="padding:24px 20px;"><div class="empty-icon">📋</div><div class="empty-text">אין פעולות ביום זה</div></div>';
-  } else {
-    const colors=["","#7c3aed","#7c3aed","#f59e0b","#10b981"];
-    dayEv.forEach((ev,idx)=>{
+    document.getElementById("daySheet").classList.add("open");
+    return;
+  }
+
+  // מיין לפי calOrder לפני הצגה
+  const sorted=[...dayEv].sort((a,b)=>(a.proc.calOrder||0)-(b.proc.calOrder||0));
+
+  const colors=["","#7c3aed","#7c3aed","#f59e0b","#10b981"];
+
+  function buildItems(){
+    content.innerHTML="";
+    sorted.forEach((ev,idx)=>{
       const step=getProcStep(ev.proc);
       const barColor=ev.done?"#10b981":ev.planned?"#f59e0b":colors[step]||"#2563eb";
       const badge=ev.done?'<span class="proc-done-badge">✅ בוצע</span>':ev.planned?'<span class="proc-planned-badge">📅 מתוכנן</span>':"";
-      const icons=(ev.proc.withTEE?"🔊":"")+( ev.proc.withAnesthesia?"⚕️":"");
+      const icons=(ev.proc.withTEE?"🔊":"")+(ev.proc.withAnesthesia?"⚕️":"");
 
-      const item=document.createElement("div"); item.className="proc-item";
+      const item=document.createElement("div");
+      item.className="proc-item";
+      item.dataset.idx=idx;
 
-      const bar=document.createElement("div"); bar.className="proc-color-bar"; bar.style.background=barColor; item.appendChild(bar);
+      // מספר סדר
+      const orderEl=document.createElement("div"); orderEl.className="proc-order-num";
+      orderEl.textContent=(idx+1)+".";
+      item.appendChild(orderEl);
 
-      const info=document.createElement("div"); info.className="proc-info";
-      // לחיצה על שם → פירוט מלא
+      // פס צבע
+      const bar=document.createElement("div"); bar.className="proc-color-bar"; bar.style.background=barColor;
+      item.appendChild(bar);
+
+      // מידע
+      const info=document.createElement("div"); info.className="proc-info"; info.style.flex="1";
       const nameEl=document.createElement("div"); nameEl.className="proc-name";
       nameEl.textContent=ev.name;
-      nameEl.style.cssText="cursor:pointer;text-decoration:underline dotted #94a3b8;";
+      nameEl.style.cssText="cursor:pointer;text-decoration:underline dotted #94a3b8;font-size:14px;font-weight:700;";
       nameEl.onclick=(e)=>{ e.stopPropagation(); closeSheet("daySheet"); openDetailModal(ev.pi,ev.ri,dateKey,dayEv); };
       info.appendChild(nameEl);
-      info.innerHTML+=`<span class="proc-type-badge">${esc(procName(ev.proc))}</span>`
-        +(ev.proc.performingDoctor?`<div class="proc-meta">🩺 ${esc(ev.proc.performingDoctor)}</div>`:"")
-        +(icons?`<div class="proc-meta">${icons}</div>`:"")
-        +`<div class="proc-meta">${stepLabel(step)}</div>`;
-      // הכנס שם בחזרה (innerHTML איפס)
-      info.querySelector(".proc-name").textContent=ev.name;
-      info.querySelector(".proc-name").style.cssText="cursor:pointer;text-decoration:underline dotted #94a3b8;";
-      info.querySelector(".proc-name").onclick=(e)=>{ e.stopPropagation(); closeSheet("daySheet"); openDetailModal(ev.pi,ev.ri,dateKey,dayEv); };
+      const typeEl=document.createElement("span"); typeEl.className="proc-type-badge";
+      typeEl.textContent=procName(ev.proc); info.appendChild(typeEl);
+      if(ev.proc.performingDoctor){ const d2=document.createElement("div"); d2.className="proc-meta"; d2.textContent="🩺 "+ev.proc.performingDoctor; info.appendChild(d2); }
+      if(icons){ const ic=document.createElement("div"); ic.className="proc-meta"; ic.textContent=icons; info.appendChild(ic); }
+      const st=document.createElement("div"); st.className="proc-meta"; st.textContent=stepLabel(step); info.appendChild(st);
       item.appendChild(info);
 
       if(badge){ const b=document.createElement("div"); b.innerHTML=badge; item.appendChild(b.firstChild); }
 
-      // כפתור שינוי תאריך
-      if(!ev.done){
-        const dateRow=document.createElement("div"); dateRow.className="sheet-date-row";
-        const lbl=document.createElement("div"); lbl.className="sheet-date-label";
-        lbl.textContent=ev.planned?"תאריך מתוכנן:":"תאריך ביצוע:";
-        const inp=document.createElement("input"); inp.type="date"; inp.className="sheet-date-input";
-        inp.value=ev.planned?ev.proc.plannedDate:ev.proc.step4_date;
-        const saveBtn=document.createElement("button"); saveBtn.className="btn-sheet-save"; saveBtn.textContent="שמור";
-        saveBtn.onclick=()=>updateDateFromSheet(ev.pi,ev.ri,inp.value,ev.planned);
-        const remBtn=document.createElement("button"); remBtn.className="btn-sheet-remove"; remBtn.textContent="🗑";
-        remBtn.onclick=()=>updateDateFromSheet(ev.pi,ev.ri,"",ev.planned);
-        dateRow.appendChild(lbl); dateRow.appendChild(inp); dateRow.appendChild(saveBtn); dateRow.appendChild(remBtn);
-        content.appendChild(item); content.appendChild(dateRow);
-      } else {
-        content.appendChild(item);
+      // ידית גרירה – רק אם יש יותר מפעולה אחת
+      if(sorted.length>1){
+        const handle=document.createElement("div"); handle.className="proc-drag-handle";
+        handle.textContent="⠿"; handle.title="גרור לשינוי סדר";
+        setupSheetItemDrag(handle, item, idx, sorted, dateKey, buildItems);
+        item.appendChild(handle);
       }
+
+      content.appendChild(item);
+    });
+  }
+
+  buildItems();
+  document.getElementById("daySheet").classList.add("open");
+}
+
+function setupSheetItemDrag(handle, item, fromIdx, sorted, dateKey, rebuild){
+  let startY=0, dragging=false, ghost=null;
+
+  handle.addEventListener("touchstart", e=>{
+    startY=e.touches[0].clientY;
+    dragging=false;
+    // התחל גרירה אחרי תזוזה קטנה
+    ghost=null;
+  },{passive:true});
+
+  handle.addEventListener("touchmove", e=>{
+    e.stopPropagation();
+    e.preventDefault();
+    const t=e.touches[0];
+    const dy=Math.abs(t.clientY-startY);
+
+    if(!dragging && dy>8){
+      dragging=true;
+      item.classList.add("dragging-item");
+      navigator.vibrate&&navigator.vibrate(30);
+    }
+    if(!dragging) return;
+
+    // מצא איזה פריט נמצא מתחת לאצבע
+    document.querySelectorAll(".proc-item").forEach(el=>el.classList.remove("drag-over-top","drag-over-bot"));
+    const el=document.elementFromPoint(t.clientX, t.clientY);
+    const target=el&&el.closest(".proc-item");
+    if(target && target!==item){
+      const rect=target.getBoundingClientRect();
+      const mid=rect.top+rect.height/2;
+      if(t.clientY<mid) target.classList.add("drag-over-top");
+      else target.classList.add("drag-over-bot");
+    }
+  },{passive:false});
+
+  handle.addEventListener("touchend", e=>{
+    item.classList.remove("dragging-item");
+    document.querySelectorAll(".proc-item").forEach(el=>el.classList.remove("drag-over-top","drag-over-bot"));
+    if(!dragging) return;
+    dragging=false;
+
+    const t=e.changedTouches[0];
+    const el=document.elementFromPoint(t.clientX, t.clientY);
+    const target=el&&el.closest(".proc-item");
+    if(!target||target===item) return;
+
+    const toIdx=parseInt(target.dataset.idx);
+    if(isNaN(toIdx)||toIdx===fromIdx) return;
+
+    // שנה סדר במערך
+    const moved=sorted.splice(fromIdx,1)[0];
+    const insertAt=toIdx>fromIdx?toIdx:toIdx;
+    sorted.splice(insertAt,0,moved);
+
+    // עדכן calOrder לכל הפעולות
+    sorted.forEach((ev,i)=>{
+      ev.proc.calOrder=i+1;
+      markDirty(ev.pi, ev.ri);
     });
 
-    // כפתור סידור סדר
-    if(dayEv.length>1){
-      const sortBtn=document.createElement("button");
-      sortBtn.style.cssText="width:calc(100% - 36px);margin:10px 18px;padding:10px;background:var(--bg);border:1.5px solid var(--border);border-radius:10px;font-size:13px;font-weight:600;color:var(--muted);cursor:pointer;";
-      sortBtn.textContent="☰ גרור שורה לשינוי סדר";
-      sortBtn.disabled=true; sortBtn.style.opacity="0.5";
-      content.appendChild(sortBtn);
-    }
-  }
-  document.getElementById("daySheet").classList.add("open");
+    rebuild();
+    saveToGDrive();
+    showToast("✅ סדר עודכן");
+  },{passive:true});
 }
 
 async function updateDateFromSheet(pi,ri,newDate,isPlanned){
@@ -826,7 +933,7 @@ async function updateDateFromSheet(pi,ri,newDate,isPlanned){
   const oldDate=isPlanned?proc.plannedDate:proc.step4_date;
   if(isPlanned)proc.plannedDate=newDate; else proc.step4_date=newDate;
   if(!proc.history)proc.history=[];
-  proc.history.unshift({date:fmtDate(todayKey()),msg:newDate?"תאריך עודכן: "+fmtDate(newDate)+" (מובייל · "+( mobileUser||googleUser||"")+")":"תאריך הוסר (מובייל)",user:mobileUser||googleUser||""});
+  proc.history.unshift({date:fmtDate(todayKey()),msg:newDate?"תאריך עודכן: "+fmtDate(newDate)+" · מובייל":"תאריך הוסר · מובייל",user:mobileUser||googleUser||""});
   markDirty(pi,ri);
   closeSheet("daySheet");
   renderCalendar(); renderWaiting();
@@ -933,7 +1040,7 @@ function openDetailModal(pi,ri,dateKey,dayEv){
   if(proc.history&&proc.history.length){
     const last=proc.history.slice(0,3);
     html+='<div class="detail-row"><span class="detail-icon">🕐</span><div><div class="detail-label">היסטוריה אחרונה</div>'
-      +last.map(h=>'<div class="detail-val" style="font-size:11px;margin-top:3px;font-weight:400;">'+esc(h.date)+(h.user?" · "+esc(h.user):"")+"<br>"+esc(h.msg)+'</div>').join("")+'</div></div>';
+      +last.map(h=>'<div class="detail-val" style="font-size:11px;margin-top:3px;font-weight:400;">'+esc(h.date||'')+(h.user&&h.user!=='undefined'?" · "+esc(h.user):"")+"<br>"+esc(h.msg||'')+'</div>').join("")+'</div></div>';
   }
 
   document.getElementById("detailContent").innerHTML=html;
@@ -966,7 +1073,7 @@ async function confirmAssign(){
   const{pi,ri,proc}=_assignTarget,s=getProcStep(proc);
   if(s===4)proc.step4_date=newDate; else proc.plannedDate=newDate;
   if(!proc.history)proc.history=[];
-  proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך נקבע: "+fmtDate(newDate)+" (מובייל)",user:mobileUser||googleUser||""});
+  proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך נקבע: "+fmtDate(newDate)+" · מובייל",user:mobileUser||googleUser||""});
   markDirty(pi,ri);
   closeModal("assignModal"); renderCalendar(); renderWaiting();
   await saveToGDrive();
@@ -975,75 +1082,76 @@ async function confirmAssign(){
 // ================================================================
 // SAVE
 // ================================================================
+// ── pending changes: {pi, ri, proc snapshot} ──
+let _pendingChanges = []; // רשימת שינויים לשמירה
+
+function markDirty(pi, ri){
+  // שמור snapshot של הפרוצדורה ששונתה
+  const pt  = patients[pi];
+  const proc= pt && pt.procedures && pt.procedures[ri];
+  if(!proc) return;
+  // הסר ערך קודם לאותה פרוצדורה אם קיים
+  _pendingChanges = _pendingChanges.filter(c=>!(c.pi===pi&&c.ri===ri));
+  _pendingChanges.push({ pi, ri, patId: pt.id||pt.name, procSnapshot: JSON.parse(JSON.stringify(proc)) });
+}
+
 async function saveToGDrive(){
-  if(!googleToken||!selectedFile||!encKey)return;
+  if(!googleToken||!selectedFile||!encKey) return;
+  if(_pendingChanges.length===0){ showToast("אין שינויים לשמירה"); return; }
   const sav=document.getElementById("savingIndicator"); sav.classList.add("show");
   try{
-    // ── CAS: קרא גרסה עדכנית מ-Drive לפני כתיבה ──
+    // קרא גרסה טרייה מ-Drive
     const freshContent = await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
     const freshData    = JSON.parse(await decryptText(freshContent));
+    const freshPts     = freshData.patients || [];
 
-    // מזג: עבור כל מטופל בזיכרון שלנו, עדכן את השדות שאנחנו שינינו
-    // שאר המטופלים – נשמרים מהגרסה הטרייה מ-Drive (לא נדרוס)
-    const freshPatients = freshData.patients || [];
-
-    // בנה מפה לפי ID
-    const freshMap = {};
-    freshPatients.forEach(pt => { if(pt.id) freshMap[pt.id] = pt; });
-
-    // מזג רק את המטופלים ששינינו (לפי _dirtyPi שרשמנו)
-    _dirtyPiSet.forEach(pi => {
-      const ourPt = patients[pi];
-      if(!ourPt||!ourPt.id) return;
-      const freshPt = freshMap[ourPt.id];
-      if(freshPt){
-        // עדכן רק את הפרוצדורות ששינינו
-        _dirtyRiMap[pi] && _dirtyRiMap[pi].forEach(ri => {
-          if(ourPt.procedures&&ourPt.procedures[ri]){
-            freshPt.procedures = freshPt.procedures||[];
-            freshPt.procedures[ri] = ourPt.procedures[ri];
-          }
-        });
+    // מזג: לכל שינוי – מצא את המטופל בגרסה הטרייה ועדכן רק את הפרוצדורה הרלוונטית
+    _pendingChanges.forEach(change=>{
+      // חפש לפי id אם קיים, אחרת לפי שם
+      let freshPtIdx = freshPts.findIndex(p=>p.id && p.id===change.patId);
+      if(freshPtIdx<0) freshPtIdx = freshPts.findIndex(p=>p.name===change.patId);
+      if(freshPtIdx<0){
+        // מטופל לא נמצא בגרסה הטרייה – השתמש בגרסה שלנו
+        freshPtIdx = change.pi;
+      }
+      const freshPt = freshPts[freshPtIdx];
+      if(freshPt && freshPt.procedures && freshPt.procedures[change.ri]!==undefined){
+        freshPt.procedures[change.ri] = change.procSnapshot;
+      } else if(freshPt && change.ri < (patients[change.pi]?.procedures?.length||0)){
+        // הפרוצדורה קיימת אצלנו אבל לא בגרסה הטרייה – הוסף
+        if(!freshPt.procedures) freshPt.procedures=[];
+        freshPt.procedures[change.ri] = change.procSnapshot;
       }
     });
 
-    // נקה dirty tracking
-    _dirtyPiSet.clear();
-    _dirtyRiMap = {};
-
-    // עדכן patients בזיכרון לגרסה הממוזגת
-    patients = freshPatients;
-
-    freshData.patients       = freshPatients;
+    freshData.patients        = freshPts;
     freshData._mobileLastSave = new Date().toISOString();
-    freshData._mobileUser    = googleUser;
+    freshData._mobileUser     = mobileUser||googleUser||"mobile";
 
-    await gPatch(selectedFile.id, await encryptText(JSON.stringify(freshData)));
-    _lastSyncTime=new Date(); updateSyncStatus();
-    showToast("✅ נשמר");
+    const encrypted = await encryptText(JSON.stringify(freshData));
+    await gPatch(selectedFile.id, encrypted);
+
+    // אחרי שמירה מוצלחת – עדכן זיכרון לגרסה הממוזגת
+    patients = freshPts;
+    _pendingChanges = [];
+    _lastSyncTime = new Date();
+    updateSyncStatus();
+    showToast("✅ נשמר ב-Drive");
+
   }catch(e){
     if(e.message.includes("401")||e.message.includes("403")){
       showToast("⚠️ פג תוקף החיבור - מתחבר מחדש...");
       setTimeout(()=>reAuthGoogle(), 1500);
     } else if(!navigator.onLine){
-      showToast("📵 אין חיבור לאינטרנט - השינוי יישמר בפעם הבאה");
+      showToast("📵 אין חיבור - יישמר כשיחזור חיבור");
       _pendingSave=true;
     } else {
       showToast("❌ שגיאת שמירה: "+e.message);
+      console.error("save error:",e);
     }
-    console.error("save error:",e);
+  }finally{
+    sav.classList.remove("show");
   }
-  finally{ sav.classList.remove("show"); }
-}
-
-// ── Dirty tracking: מה שינינו מאז הטעינה האחרונה ──
-const _dirtyPiSet = new Set();
-let   _dirtyRiMap = {}; // pi → [ri, ri, ...]
-
-function markDirty(pi, ri){
-  _dirtyPiSet.add(pi);
-  if(!_dirtyRiMap[pi]) _dirtyRiMap[pi]=[];
-  if(!_dirtyRiMap[pi].includes(ri)) _dirtyRiMap[pi].push(ri);
 }
 
 // ================================================================
