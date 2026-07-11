@@ -922,6 +922,7 @@ function setupSheetItemDrag(handle, item, fromIdx, sorted, dateKey, rebuild){
     });
 
     rebuild();
+    renderCalendar();
     saveToGDrive();
     showToast("✅ סדר עודכן");
   },{passive:true});
@@ -1083,62 +1084,38 @@ async function confirmAssign(){
 // SAVE
 // ================================================================
 // ── pending changes: {pi, ri, proc snapshot} ──
-let _pendingChanges = []; // רשימת שינויים לשמירה
+let _hasPendingChanges = false; // האם יש שינויים לשמירה
 
 function markDirty(pi, ri){
-  // שמור snapshot של הפרוצדורה ששונתה
-  const pt  = patients[pi];
-  const proc= pt && pt.procedures && pt.procedures[ri];
-  if(!proc) return;
-  // הסר ערך קודם לאותה פרוצדורה אם קיים
-  _pendingChanges = _pendingChanges.filter(c=>!(c.pi===pi&&c.ri===ri));
-  _pendingChanges.push({ pi, ri, patId: pt.id||pt.name, procSnapshot: JSON.parse(JSON.stringify(proc)) });
+  // פשוט: סמן שיש שינויים. השמירה תשלח את כל patients
+  _hasPendingChanges = true;
 }
 
 async function saveToGDrive(){
   if(!googleToken||!selectedFile||!encKey) return;
-  if(_pendingChanges.length===0){ showToast("אין שינויים לשמירה"); return; }
+  if(!_hasPendingChanges){ showToast("אין שינויים לשמירה"); return; }
   const sav=document.getElementById("savingIndicator"); sav.classList.add("show");
   try{
-    // קרא גרסה טרייה מ-Drive
+    // קרא גרסה טרייה מ-Drive כדי לשמר שדות שלא נגענו בהם
     const freshContent = await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
     const freshData    = JSON.parse(await decryptText(freshContent));
-    const freshPts     = freshData.patients || [];
 
-    // מזג: לכל שינוי – מצא את המטופל בגרסה הטרייה ועדכן רק את הפרוצדורה הרלוונטית
-    _pendingChanges.forEach(change=>{
-      // חפש לפי id אם קיים, אחרת לפי שם
-      let freshPtIdx = freshPts.findIndex(p=>p.id && p.id===change.patId);
-      if(freshPtIdx<0) freshPtIdx = freshPts.findIndex(p=>p.name===change.patId);
-      if(freshPtIdx<0){
-        // מטופל לא נמצא בגרסה הטרייה – השתמש בגרסה שלנו
-        freshPtIdx = change.pi;
-      }
-      const freshPt = freshPts[freshPtIdx];
-      if(freshPt && freshPt.procedures && freshPt.procedures[change.ri]!==undefined){
-        freshPt.procedures[change.ri] = change.procSnapshot;
-      } else if(freshPt && change.ri < (patients[change.pi]?.procedures?.length||0)){
-        // הפרוצדורה קיימת אצלנו אבל לא בגרסה הטרייה – הוסף
-        if(!freshPt.procedures) freshPt.procedures=[];
-        freshPt.procedures[change.ri] = change.procSnapshot;
-      }
-    });
-
-    freshData.patients        = freshPts;
+    // החלף רק את patients – שאר השדות (appSettings וכו') נשמרים מהגרסה הטרייה
+    freshData.patients        = patients;
     freshData._mobileLastSave = new Date().toISOString();
     freshData._mobileUser     = mobileUser||googleUser||"mobile";
 
     const encrypted = await encryptText(JSON.stringify(freshData));
     await gPatch(selectedFile.id, encrypted);
 
-    // אחרי שמירה מוצלחת – עדכן זיכרון לגרסה הממוזגת
-    patients = freshPts;
-    _pendingChanges = [];
+    _hasPendingChanges = false;
     _lastSyncTime = new Date();
     updateSyncStatus();
     showToast("✅ נשמר ב-Drive");
+    console.log("✅ Saved to Drive successfully");
 
   }catch(e){
+    console.error("Save error:", e);
     if(e.message.includes("401")||e.message.includes("403")){
       showToast("⚠️ פג תוקף החיבור - מתחבר מחדש...");
       setTimeout(()=>reAuthGoogle(), 1500);
@@ -1147,7 +1124,6 @@ async function saveToGDrive(){
       _pendingSave=true;
     } else {
       showToast("❌ שגיאת שמירה: "+e.message);
-      console.error("save error:",e);
     }
   }finally{
     sav.classList.remove("show");
