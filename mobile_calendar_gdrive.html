@@ -1,0 +1,701 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>תוכנית פעולות</title>
+<style>
+  :root {
+    --primary: #1e3a8a; --primary-light: #2563eb; --teal: #0f766e;
+    --bg: #f1f5f9; --border: #e2e8f0; --text: #0f172a; --muted: #64748b;
+    --danger: #ef4444; --warning: #f59e0b; --success: #10b981;
+    --safe-top: env(safe-area-inset-top,0px); --safe-bottom: env(safe-area-inset-bottom,0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  body { margin:0; padding:0; font-family:-apple-system,'Segoe UI',system-ui,sans-serif; background:var(--bg); color:var(--text); min-height:100dvh; overscroll-behavior:none; }
+
+  .screen { display:none; min-height:100dvh; flex-direction:column; }
+  .screen.active { display:flex; }
+
+  /* LOGIN */
+  #loginScreen { background:linear-gradient(160deg,#1e3a8a 0%,#0f766e 100%); justify-content:center; align-items:center; padding:24px; }
+  .login-card { background:white; border-radius:24px; padding:36px 28px; width:100%; max-width:380px; box-shadow:0 25px 50px rgba(0,0,0,0.25); }
+  .login-icon { font-size:48px; text-align:center; margin-bottom:8px; }
+  .login-title { text-align:center; font-size:22px; font-weight:800; color:var(--primary); margin:0 0 4px; }
+  .login-sub { text-align:center; font-size:13px; color:var(--muted); margin:0 0 28px; line-height:1.5; }
+  .btn-google { width:100%; padding:14px 20px; background:white; border:2px solid #e2e8f0; border-radius:12px; font-size:15px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:10px; color:#374151; box-shadow:0 2px 8px rgba(0,0,0,0.08); margin-bottom:16px; transition:all 0.2s; }
+  .btn-google:active { background:#f8fafc; transform:scale(0.98); }
+  .field-label { font-size:13px; font-weight:700; color:#374151; margin-bottom:6px; display:block; }
+  .field-group { margin-bottom:16px; }
+  .field-input { width:100%; padding:13px 16px; border:2px solid var(--border); border-radius:12px; font-size:16px; background:#f8fafc; outline:none; color:var(--text); transition:border-color 0.2s; }
+  .field-input:focus { border-color:var(--primary-light); background:white; }
+  .field-input.pass { letter-spacing:6px; text-align:center; font-size:20px; }
+  .btn-primary { width:100%; padding:15px; background:var(--primary); color:white; border:none; border-radius:12px; font-size:16px; font-weight:700; cursor:pointer; margin-top:8px; display:flex; align-items:center; justify-content:center; gap:8px; transition:opacity 0.2s; }
+  .btn-primary:active { opacity:0.8; }
+  .btn-primary:disabled { opacity:0.45; }
+  #loginError { background:#fee2e2; color:#dc2626; border-radius:10px; padding:10px 14px; font-size:13px; margin-top:14px; display:none; text-align:center; line-height:1.5; }
+  .file-list { border:2px solid var(--border); border-radius:12px; max-height:200px; overflow-y:auto; background:#f8fafc; }
+  .file-item { padding:12px 14px; font-size:14px; font-weight:600; cursor:pointer; border-bottom:1px solid var(--border); color:var(--text); display:flex; align-items:center; gap:8px; transition:background 0.1s; }
+  .file-item:last-child { border-bottom:none; }
+  .file-item.selected, .file-item:active { background:#eff6ff; color:var(--primary); }
+  .step-indicator { display:flex; justify-content:center; gap:8px; margin-bottom:24px; }
+  .step-dot { width:8px; height:8px; border-radius:50%; background:var(--border); transition:background 0.2s; }
+  .step-dot.active { background:var(--primary); }
+
+  /* LOADING */
+  #loadingScreen { background:var(--bg); justify-content:center; align-items:center; gap:16px; }
+  .spinner { width:44px; height:44px; border:4px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.8s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  .loading-text { color:var(--muted); font-size:14px; font-weight:600; }
+
+  /* APP HEADER */
+  .app-header { background:linear-gradient(135deg,var(--primary) 0%,#1e40af 100%); color:white; padding:calc(var(--safe-top) + 14px) 20px 14px; display:flex; justify-content:space-between; align-items:center; flex-shrink:0; box-shadow:0 4px 12px rgba(30,58,138,0.25); }
+  .app-title { font-size:18px; font-weight:800; }
+  .app-sub { font-size:11px; opacity:0.7; margin-top:2px; }
+  .btn-icon { background:rgba(255,255,255,0.15); border:none; color:white; width:38px; height:38px; border-radius:10px; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; }
+  .btn-icon:active { background:rgba(255,255,255,0.3); }
+
+  /* TABS */
+  .tab-bar { display:flex; background:white; border-top:1px solid var(--border); padding-bottom:var(--safe-bottom); flex-shrink:0; box-shadow:0 -2px 12px rgba(0,0,0,0.06); position:sticky; bottom:0; z-index:10; }
+  .tab-btn { flex:1; padding:10px 4px; border:none; background:none; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:3px; color:var(--muted); font-size:11px; font-weight:600; position:relative; }
+  .tab-btn .tab-icon { font-size:22px; line-height:1; }
+  .tab-btn.active { color:var(--primary); }
+  .tab-badge { position:absolute; top:6px; right:calc(50% - 22px); background:var(--danger); color:white; font-size:10px; font-weight:800; min-width:18px; height:18px; border-radius:9px; padding:0 5px; display:flex; align-items:center; justify-content:center; }
+  .tab-content { flex:1; overflow-y:auto; overscroll-behavior:contain; }
+  .tab-pane { display:none; padding:16px; }
+  .tab-pane.active { display:block; }
+
+  /* CALENDAR */
+  .month-nav { display:flex; align-items:center; justify-content:space-between; background:white; border-radius:14px; padding:12px 16px; margin-bottom:14px; box-shadow:0 1px 4px rgba(0,0,0,0.06); }
+  .month-label { font-size:18px; font-weight:800; color:var(--primary); }
+  .month-btn { background:var(--bg); border:none; width:36px; height:36px; border-radius:10px; font-size:20px; cursor:pointer; color:var(--primary); display:flex; align-items:center; justify-content:center; font-weight:700; }
+  .month-btn:active { background:var(--border); }
+  .cal-grid { display:grid; grid-template-columns:repeat(7,1fr); gap:3px; margin-bottom:14px; }
+  .cal-day-header { text-align:center; font-size:11px; font-weight:700; color:var(--muted); padding:6px 0; }
+  .cal-cell { background:white; border-radius:10px; min-height:62px; padding:4px; border:1.5px solid transparent; cursor:pointer; position:relative; }
+  .cal-cell:active { background:#f0f9ff; }
+  .cal-cell.today { border-color:var(--primary-light); }
+  .cal-cell.empty { background:transparent; cursor:default; }
+  .cal-cell.has-events { box-shadow:0 1px 4px rgba(0,0,0,0.08); }
+  .cal-date-num { font-size:12px; font-weight:700; color:var(--text); text-align:center; margin-bottom:3px; }
+  .cal-cell.today .cal-date-num { background:var(--primary); color:white; width:22px; height:22px; border-radius:50%; display:flex; align-items:center; justify-content:center; margin:0 auto 3px; }
+  .cal-dot-row { display:flex; flex-wrap:wrap; gap:2px; justify-content:center; }
+  .cal-dot { width:7px; height:7px; border-radius:50%; background:var(--primary-light); }
+  .cal-dot.done { background:var(--success); }
+  .cal-dot.overdue { background:var(--danger); }
+  .cal-dot.planned { background:var(--warning); }
+  .cal-count { font-size:10px; font-weight:700; text-align:center; color:var(--primary); margin-top:2px; }
+
+  /* SHEET */
+  .sheet-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.4); z-index:100; align-items:flex-end; }
+  .sheet-overlay.open { display:flex; }
+  .sheet { background:white; border-radius:24px 24px 0 0; width:100%; max-height:80dvh; overflow-y:auto; padding:0 0 calc(var(--safe-bottom)+16px) 0; animation:slideUp 0.25s ease; }
+  @keyframes slideUp { from{transform:translateY(100%)} to{transform:translateY(0)} }
+  .sheet-handle { width:40px; height:4px; border-radius:2px; background:var(--border); margin:12px auto 16px; }
+  .sheet-title { font-size:17px; font-weight:800; color:var(--primary); padding:0 20px 12px; border-bottom:1px solid var(--border); }
+  .proc-item { padding:14px 20px; border-bottom:1px solid var(--bg); display:flex; align-items:flex-start; gap:12px; cursor:pointer; }
+  .proc-item:last-child { border-bottom:none; }
+  .proc-color-bar { width:4px; border-radius:2px; flex-shrink:0; align-self:stretch; min-height:44px; }
+  .proc-info { flex:1; min-width:0; }
+  .proc-name { font-size:15px; font-weight:700; margin-bottom:3px; }
+  .proc-type-badge { display:inline-block; background:#e0f2fe; color:#0369a1; font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; margin-bottom:4px; }
+  .proc-meta { font-size:12px; color:var(--muted); line-height:1.5; }
+  .proc-done-badge { background:#dcfce7; color:#166534; font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap; flex-shrink:0; }
+  .proc-planned-badge { background:#fef3c7; color:#92400e; font-size:11px; font-weight:700; padding:2px 8px; border-radius:6px; white-space:nowrap; flex-shrink:0; }
+
+  /* WAITING */
+  .section-title { font-size:13px; font-weight:700; color:var(--muted); text-transform:uppercase; letter-spacing:0.5px; margin:0 0 10px; }
+  .waiting-group { margin-bottom:20px; }
+  .waiting-group-title { font-size:14px; font-weight:800; color:var(--teal); margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .group-count { background:var(--teal); color:white; font-size:11px; font-weight:700; padding:2px 8px; border-radius:20px; }
+  .waiting-card { background:white; border-radius:14px; padding:14px 16px 14px 56px; margin-bottom:10px; border-right:4px solid var(--primary-light); box-shadow:0 1px 4px rgba(0,0,0,0.06); cursor:pointer; transition:transform 0.15s; position:relative; }
+  .waiting-card:active { transform:scale(0.98); }
+  .waiting-card.priority-high { border-right-color:var(--success); }
+  .waiting-card.priority-med  { border-right-color:var(--warning); }
+  .waiting-card.priority-low  { border-right-color:#7c3aed; }
+  .waiting-name { font-size:15px; font-weight:700; margin-bottom:4px; }
+  .waiting-meta { font-size:12px; color:var(--muted); line-height:1.5; }
+  .waiting-flags { display:flex; gap:5px; margin-top:6px; flex-wrap:wrap; }
+  .flag-chip { font-size:11px; padding:2px 8px; border-radius:6px; font-weight:600; white-space:nowrap; }
+  .flag-step1 { background:#fee2e2; color:#dc2626; }
+  .flag-step2 { background:#ede9fe; color:#6d28d9; }
+  .flag-step3 { background:#fef3c7; color:#92400e; }
+  .flag-step4 { background:#dcfce7; color:#166534; }
+  .flag-disc { background:#fee2e2; color:#dc2626; }
+  .flag-allergy { background:#fee2e2; color:#dc2626; }
+  .flag-anticoag { background:#fef3c7; color:#92400e; }
+  .assign-fab { position:absolute; left:12px; top:50%; transform:translateY(-50%); background:var(--teal); color:white; border:none; width:36px; height:36px; border-radius:10px; font-size:17px; cursor:pointer; display:flex; align-items:center; justify-content:center; box-shadow:0 2px 8px rgba(15,118,110,0.35); }
+  .assign-fab:active { opacity:0.8; }
+
+  /* ASSIGN MODAL */
+  .modal-overlay { display:none; position:fixed; inset:0; background:rgba(0,0,0,0.5); z-index:200; align-items:center; justify-content:center; padding:20px; }
+  .modal-overlay.open { display:flex; }
+  .modal-card { background:white; border-radius:20px; padding:24px; width:100%; max-width:360px; animation:fadeIn 0.2s ease; }
+  @keyframes fadeIn { from{opacity:0;transform:scale(0.95)} to{opacity:1;transform:scale(1)} }
+  .modal-title { font-size:17px; font-weight:800; color:var(--primary); margin:0 0 4px; }
+  .modal-sub { font-size:13px; color:var(--muted); margin:0 0 20px; line-height:1.4; }
+  .date-pick { width:100%; padding:13px; border:2px solid var(--border); border-radius:12px; font-size:16px; background:#f8fafc; color:var(--text); outline:none; margin-bottom:16px; }
+  .date-pick:focus { border-color:var(--primary-light); background:white; }
+  .modal-actions { display:flex; gap:10px; }
+  .btn-cancel { flex:1; padding:13px; border:2px solid var(--border); border-radius:12px; font-size:15px; font-weight:600; background:white; color:var(--muted); cursor:pointer; }
+  .btn-confirm { flex:2; padding:13px; border:none; border-radius:12px; font-size:15px; font-weight:700; background:var(--teal); color:white; cursor:pointer; }
+  .btn-confirm:disabled { opacity:0.4; }
+
+  /* TOAST + SAVING */
+  #statusToast { position:fixed; bottom:calc(var(--safe-bottom)+72px); left:50%; transform:translateX(-50%) translateY(16px); background:var(--text); color:white; border-radius:12px; padding:10px 20px; font-size:14px; font-weight:600; z-index:300; opacity:0; transition:all 0.25s; white-space:nowrap; pointer-events:none; box-shadow:0 4px 20px rgba(0,0,0,0.25); }
+  #statusToast.show { opacity:1; transform:translateX(-50%) translateY(0); }
+  .saving-indicator { display:none; position:fixed; top:calc(var(--safe-top)+68px); left:50%; transform:translateX(-50%); background:rgba(15,23,42,0.85); color:white; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; z-index:300; gap:6px; align-items:center; }
+  .saving-indicator.show { display:flex; }
+  .save-spinner { width:14px; height:14px; border:2px solid rgba(255,255,255,0.3); border-top-color:white; border-radius:50%; animation:spin 0.6s linear infinite; }
+
+  /* EMPTY */
+  .empty-state { text-align:center; padding:60px 20px; color:var(--muted); }
+  .empty-icon { font-size:48px; margin-bottom:12px; }
+  .empty-text { font-size:15px; font-weight:600; margin-bottom:6px; color:var(--text); }
+  .empty-sub { font-size:13px; line-height:1.5; }
+  .refresh-row { display:flex; justify-content:center; margin-bottom:12px; }
+  .btn-refresh { background:white; border:1.5px solid var(--border); color:var(--muted); font-size:13px; font-weight:600; padding:7px 16px; border-radius:20px; cursor:pointer; display:flex; align-items:center; gap:6px; }
+</style>
+</head>
+<body>
+
+<!-- LOGIN -->
+<div id="loginScreen" class="screen active">
+  <div class="login-card">
+    <div class="login-icon">🫀</div>
+    <h1 class="login-title">תוכנית פעולות</h1>
+    <p class="login-sub">פעולות לב מבניות</p>
+    <div class="step-indicator">
+      <div class="step-dot active" id="dot1"></div>
+      <div class="step-dot" id="dot2"></div>
+      <div class="step-dot" id="dot3"></div>
+    </div>
+
+    <!-- שלב 1 -->
+    <div id="step1">
+      <button class="btn-google" onclick="loginGoogle()">
+        <svg width="20" height="20" viewBox="0 0 24 24">
+          <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+          <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+          <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l3.66-2.84z" fill="#FBBC05"/>
+          <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+        </svg>
+        התחבר עם Google
+      </button>
+      <p style="font-size:12px;color:var(--muted);text-align:center;margin:0;line-height:1.6;">
+        תיפתח חלון קטן לכניסה עם גוגל.<br>לאחר מכן תבחר את קובץ הנתונים.
+      </p>
+    </div>
+
+    <!-- שלב 2 -->
+    <div id="step2" style="display:none;">
+      <p style="font-size:14px;font-weight:700;color:var(--text);margin:0 0 12px;">✅ מחובר: <span id="googleUserName" style="color:var(--primary);"></span></p>
+      <div class="field-group">
+        <label class="field-label">📂 בחר קובץ נתונים מ-Google Drive</label>
+        <div class="file-list" id="fileList">
+          <div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">⏳ טוען...</div>
+        </div>
+        <p style="font-size:12px;color:var(--muted);margin:6px 0 0;">קבצי JSON ב-My Drive</p>
+      </div>
+      <button class="btn-primary" onclick="proceedToStep3()" id="btnStep2Next" disabled>המשך ←</button>
+    </div>
+
+    <!-- שלב 3 -->
+    <div id="step3" style="display:none;">
+      <div class="field-group">
+        <label class="field-label">🔑 סיסמת הצפנה (6 ספרות)</label>
+        <input type="password" id="encPassInput" class="field-input pass"
+          maxlength="6" inputmode="numeric" autocomplete="off" placeholder="••••••"
+          oninput="document.getElementById('btnLogin').disabled=this.value.length<6">
+      </div>
+      <button class="btn-primary" id="btnLogin" onclick="doLogin()" disabled>🔓 כניסה</button>
+    </div>
+
+    <div id="loginError"></div>
+  </div>
+</div>
+
+<!-- LOADING -->
+<div id="loadingScreen" class="screen">
+  <div class="spinner"></div>
+  <div class="loading-text" id="loadingText">טוען...</div>
+</div>
+
+<!-- APP -->
+<div id="appScreen" class="screen">
+  <div class="app-header">
+    <div>
+      <div class="app-title">תוכנית פעולות</div>
+      <div class="app-sub" id="headerUser"></div>
+    </div>
+    <button class="btn-icon" onclick="refreshData()">↻</button>
+  </div>
+  <div class="tab-content">
+    <div id="tabCalendar" class="tab-pane active">
+      <div class="month-nav">
+        <button class="month-btn" onclick="prevMonth()">›</button>
+        <div class="month-label" id="monthLabel"></div>
+        <button class="month-btn" onclick="nextMonth()">‹</button>
+      </div>
+      <div class="refresh-row">
+        <button class="btn-refresh" onclick="refreshData()">↻ רענן נתונים</button>
+      </div>
+      <div class="cal-grid" id="calGrid"></div>
+    </div>
+    <div id="tabWaiting" class="tab-pane">
+      <div id="waitingList"></div>
+    </div>
+  </div>
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tabBtnCal" onclick="switchTab('cal')">
+      <span class="tab-icon">📅</span>לוח שנה
+    </button>
+    <button class="tab-btn" id="tabBtnWaiting" onclick="switchTab('waiting')">
+      <span class="tab-icon">📋</span>ממתינים
+      <span class="tab-badge" id="waitingBadge" style="display:none;"></span>
+    </button>
+  </div>
+</div>
+
+<!-- SHEET -->
+<div class="sheet-overlay" id="daySheet" onclick="if(event.target===this)closeSheet()">
+  <div class="sheet">
+    <div class="sheet-handle" onclick="closeSheet()"></div>
+    <div class="sheet-title" id="sheetTitle"></div>
+    <div id="sheetContent"></div>
+  </div>
+</div>
+
+<!-- ASSIGN MODAL -->
+<div class="modal-overlay" id="assignModal" onclick="if(event.target===this)closeAssign()">
+  <div class="modal-card">
+    <div class="modal-title" id="assignTitle"></div>
+    <div class="modal-sub" id="assignSub"></div>
+    <input type="date" class="date-pick" id="assignDate" onchange="document.getElementById('btnConfirmAssign').disabled=!this.value">
+    <div class="modal-actions">
+      <button class="btn-cancel" onclick="closeAssign()">ביטול</button>
+      <button class="btn-confirm" id="btnConfirmAssign" onclick="confirmAssign()" disabled>📅 שבץ</button>
+    </div>
+  </div>
+</div>
+
+<div id="statusToast"></div>
+<div class="saving-indicator" id="savingIndicator"><div class="save-spinner"></div><span>שומר...</span></div>
+
+<!-- Google Identity Services -->
+<script src="https://accounts.google.com/gsi/client" async></script>
+
+<script>
+// ================================================================
+// CONFIG
+// ================================================================
+const GOOGLE_CLIENT_ID = "828312845162-0os0p6oob2bm15026qb3mk701eta2aqk.apps.googleusercontent.com";
+
+// ================================================================
+// STATE
+// ================================================================
+let googleToken  = null;
+let googleUser   = null;
+let selectedFile = null;
+let encKey       = null;
+let encSaltHex   = "";
+let patients     = [];
+let calYear      = new Date().getFullYear();
+let calMonth     = new Date().getMonth();
+let _assignTarget = null;
+
+const HEB_MONTHS = ["ינואר","פברואר","מרץ","אפריל","מאי","יוני","יולי","אוגוסט","ספטמבר","אוקטובר","נובמבר","דצמבר"];
+const HEB_DAYS   = ["ראשון","שני","שלישי","רביעי","חמישי","שישי","שבת"];
+const ENC_MAGIC  = "ENCV1:";
+const ENC_SEP    = ":";
+const ENC_SALT_LEN = 32;
+
+// ================================================================
+// SCREENS
+// ================================================================
+function showScreen(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.remove("active"));
+  document.getElementById(id).classList.add("active");
+}
+function showStep(n) {
+  [1,2,3].forEach(i => {
+    document.getElementById("step"+i).style.display = i===n?"block":"none";
+    document.getElementById("dot"+i).classList.toggle("active", i<=n);
+  });
+}
+function showError(msg) {
+  const el = document.getElementById("loginError");
+  el.textContent = msg; el.style.display = "block";
+}
+
+// ================================================================
+// GOOGLE AUTH - Token Popup (ללא redirect)
+// ================================================================
+function loginGoogle() {
+  // בדוק שהספרייה טעונה
+  if (!window.google || !window.google.accounts) {
+    showError("ספריית Google טוענת... נסה שוב בעוד שנייה");
+    return;
+  }
+
+  const client = google.accounts.oauth2.initTokenClient({
+    client_id: GOOGLE_CLIENT_ID,
+    scope: "https://www.googleapis.com/auth/drive.file https://www.googleapis.com/auth/userinfo.profile https://www.googleapis.com/auth/userinfo.email",
+    callback: async (response) => {
+      if (response.error) {
+        showError("שגיאת כניסה: " + response.error);
+        return;
+      }
+      googleToken = response.access_token;
+
+      // פרטי משתמש
+      try {
+        const me = await gGet("https://www.googleapis.com/oauth2/v2/userinfo");
+        googleUser = me.name || me.email || "משתמש";
+        document.getElementById("googleUserName").textContent = googleUser;
+        await loadFileList();
+        showStep(2);
+      } catch(e) {
+        showError("שגיאה: " + e.message);
+      }
+    }
+  });
+
+  client.requestAccessToken({ prompt: "select_account" });
+}
+
+// ================================================================
+// GOOGLE DRIVE API
+// ================================================================
+async function gGet(url) {
+  const r = await fetch(url, { headers: { Authorization: "Bearer " + googleToken } });
+  if (!r.ok) throw new Error("שגיאת Google " + r.status);
+  return r.json();
+}
+async function gGetText(url) {
+  const r = await fetch(url, { headers: { Authorization: "Bearer " + googleToken } });
+  if (!r.ok) throw new Error("שגיאת Drive " + r.status);
+  return r.text();
+}
+async function gPatch(fileId, content) {
+  const r = await fetch(
+    "https://www.googleapis.com/upload/drive/v3/files/" + fileId + "?uploadType=media",
+    { method:"PATCH", headers:{ Authorization:"Bearer "+googleToken, "Content-Type":"text/plain" }, body:content }
+  );
+  if (!r.ok) throw new Error("שגיאת שמירה " + r.status);
+  return r.json();
+}
+
+async function loadFileList() {
+  const listEl = document.getElementById("fileList");
+  listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">⏳ טוען...</div>';
+  try {
+    const data = await gGet(
+      "https://www.googleapis.com/drive/v3/files?q=mimeType%3D'application%2Fjson'+and+trashed%3Dfalse&fields=files(id,name,modifiedTime)&orderBy=modifiedTime+desc&pageSize=30"
+    );
+    const files = data.files || [];
+    if (!files.length) {
+      listEl.innerHTML = '<div style="padding:14px;color:var(--muted);font-size:13px;text-align:center;">לא נמצאו קבצי JSON ב-Drive</div>';
+      return;
+    }
+    listEl.innerHTML = files.map(f =>
+      `<div class="file-item" onclick="selectFile('${esc(f.id)}','${esc(f.name)}')" id="fi_${esc(f.id)}">
+        📄 <span style="flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${esc(f.name)}</span>
+      </div>`
+    ).join("");
+  } catch(e) {
+    listEl.innerHTML = `<div style="padding:14px;color:var(--danger);font-size:13px;">שגיאה: ${esc(e.message)}</div>`;
+  }
+}
+
+function selectFile(id, name) {
+  selectedFile = { id, name };
+  document.querySelectorAll(".file-item").forEach(el => el.classList.remove("selected"));
+  const el = document.getElementById("fi_"+id);
+  if (el) el.classList.add("selected");
+  document.getElementById("btnStep2Next").disabled = false;
+}
+
+function proceedToStep3() {
+  if (!selectedFile) return;
+  showStep(3);
+  setTimeout(() => document.getElementById("encPassInput").focus(), 100);
+}
+
+async function doLogin() {
+  const pass = document.getElementById("encPassInput").value;
+  if (pass.length < 6) return;
+  document.getElementById("loginError").style.display = "none";
+  showScreen("loadingScreen");
+  document.getElementById("loadingText").textContent = "פותח קובץ נתונים...";
+  try {
+    const content = await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+    if (!content.startsWith(ENC_MAGIC)) throw new Error("הקובץ אינו מוצפן – בדוק שבחרת את הקובץ הנכון");
+    await initEnc(pass, content);
+    const plain = await decryptText(content);
+    patients = JSON.parse(plain).patients || [];
+    document.getElementById("headerUser").textContent = googleUser + " · " + selectedFile.name;
+    showScreen("appScreen");
+    renderCalendar(); renderWaiting();
+  } catch(e) {
+    showScreen("loginScreen"); showStep(3);
+    showError(e.message.includes("סיסמ") || e.message.toLowerCase().includes("decrypt")
+      ? "❌ סיסמת הצפנה שגויה" : "❌ " + e.message);
+    document.getElementById("encPassInput").value = "";
+    document.getElementById("btnLogin").disabled = true;
+  }
+}
+
+// ================================================================
+// ENCRYPTION
+// ================================================================
+function uint8ToBase64(b) { let s=""; for(let i=0;i<b.byteLength;i++) s+=String.fromCharCode(b[i]); return btoa(s); }
+function parseEncStr(s) {
+  if (!s.startsWith(ENC_MAGIC)) throw new Error("פורמט הצפנה שגוי");
+  const rest=s.slice(ENC_MAGIC.length), sep=rest.indexOf(ENC_SEP);
+  if (sep!==ENC_SALT_LEN) throw new Error("salt שגוי");
+  return { saltHex:rest.slice(0,sep), b64:rest.slice(sep+1) };
+}
+function hexToBytes(h) { const b=new Uint8Array(h.length/2); for(let i=0;i<h.length;i+=2) b[i/2]=parseInt(h.substr(i,2),16); return b; }
+async function deriveKey(pass, salt) {
+  const km=await crypto.subtle.importKey("raw",new TextEncoder().encode(pass),{name:"PBKDF2"},false,["deriveKey"]);
+  return crypto.subtle.deriveKey({name:"PBKDF2",salt,iterations:200000,hash:"SHA-256"},km,{name:"AES-GCM",length:256},false,["encrypt","decrypt"]);
+}
+async function initEnc(pass, content) {
+  const p=parseEncStr(content); encSaltHex=p.saltHex;
+  encKey=await deriveKey(pass,hexToBytes(encSaltHex));
+  try { await decryptText(content); } catch(e) { encKey=null; encSaltHex=""; throw new Error("סיסמת הצפנה שגויה"); }
+}
+async function decryptText(s) {
+  if(!encKey) throw new Error("מנוע הצפנה לא אותחל");
+  const p=parseEncStr(s), raw=Uint8Array.from(atob(p.b64),c=>c.charCodeAt(0));
+  return new TextDecoder().decode(await crypto.subtle.decrypt({name:"AES-GCM",iv:raw.slice(0,12)},encKey,raw.slice(12)));
+}
+async function encryptText(plain) {
+  if(!encKey) throw new Error("מנוע הצפנה לא אותחל");
+  const iv=crypto.getRandomValues(new Uint8Array(12));
+  const cipher=await crypto.subtle.encrypt({name:"AES-GCM",iv},encKey,new TextEncoder().encode(plain));
+  const combined=new Uint8Array(12+cipher.byteLength); combined.set(iv,0); combined.set(new Uint8Array(cipher),12);
+  return ENC_MAGIC+encSaltHex+ENC_SEP+uint8ToBase64(combined);
+}
+
+// ================================================================
+// DATA HELPERS
+// ================================================================
+function getProcStep(p) {
+  if(p.archived&&p.step4_done) return 4;
+  if(!p.step1_done) return 1;
+  if(p.step3_done||p.step4_done||p.archived) return p.step3_done?4:3;
+  const ims=p.imagings||[];
+  return (p.imagingSkipped||(ims.length>0&&ims.every(i=>i.done)))?3:2;
+}
+function procName(p) { return p.parallelProc?p.procType+" + "+p.parallelProc:p.procType; }
+function fmtDate(s) { if(!s)return""; if(/^\d{4}-\d{2}-\d{2}$/.test(s)){const p=s.split("-");return p[2]+"/"+p[1]+"/"+p[0];} return s; }
+function getToday() { const d=new Date(); d.setHours(0,0,0,0); return d; }
+function parseDate(s) { if(!s)return null; const p=s.split("-"); return new Date(p[0],p[1]-1,p[2]); }
+function dateKey(y,m,d) { return y+"-"+String(m+1).padStart(2,"0")+"-"+String(d).padStart(2,"0"); }
+function stepLabel(s) { return["","מרפאה 🏥","הדמיה 🩻","אישור קופה 📋","מוכן לביצוע ✅"][s]||""; }
+function esc(s) { return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c])); }
+function sidePriority(p) {
+  const s=getProcStep(p),t=getToday();
+  if(s===4) return p.step4_date&&parseDate(p.step4_date)<t?1:2;
+  if(s===3) return p.step3_date&&parseDate(p.step3_date)<t?3:4;
+  return s===2?5:6;
+}
+
+// ================================================================
+// CALENDAR
+// ================================================================
+function getCalEvents() {
+  const ev={},today=getToday();
+  patients.forEach((pt,pi)=>{
+    (pt.procedures||[]).forEach((proc,ri)=>{
+      if(proc.cancelled)return;
+      if(proc.step4_date){
+        const k=proc.step4_date; if(!ev[k])ev[k]=[];
+        ev[k].push({name:pt.name,proc,pi,ri,done:proc.archived&&proc.step4_done,overdue:!proc.archived&&parseDate(proc.step4_date)<today,planned:false});
+      }
+      if(proc.plannedDate&&!proc.step3_done){
+        const k=proc.plannedDate; if(!ev[k])ev[k]=[];
+        ev[k].push({name:pt.name,proc,pi,ri,done:false,overdue:false,planned:true});
+      }
+    });
+  });
+  return ev;
+}
+
+function renderCalendar() {
+  document.getElementById("monthLabel").textContent = HEB_MONTHS[calMonth]+" "+calYear;
+  const events=getCalEvents(), today=getToday();
+  const firstDay=new Date(calYear,calMonth,1).getDay();
+  const days=new Date(calYear,calMonth+1,0).getDate();
+  const grid=document.getElementById("calGrid"); grid.innerHTML="";
+  HEB_DAYS.forEach(d=>{ const h=document.createElement("div"); h.className="cal-day-header"; h.textContent=d; grid.appendChild(h); });
+  for(let e=0;e<firstDay;e++){ const el=document.createElement("div"); el.className="cal-cell empty"; grid.appendChild(el); }
+  for(let day=1;day<=days;day++){
+    const obj=new Date(calYear,calMonth,day); obj.setHours(0,0,0,0);
+    const isToday=obj.getTime()===today.getTime();
+    const key=dateKey(calYear,calMonth,day), dayEv=events[key]||[];
+    const cell=document.createElement("div");
+    cell.className="cal-cell"+(isToday?" today":"")+(dayEv.length?" has-events":"");
+    cell.onclick=()=>openDaySheet(key,dayEv);
+    const num=document.createElement("div"); num.className="cal-date-num"; num.textContent=day; cell.appendChild(num);
+    if(dayEv.length){
+      const row=document.createElement("div"); row.className="cal-dot-row";
+      dayEv.slice(0,5).forEach(e=>{ const dot=document.createElement("div"); dot.className="cal-dot"+(e.done?" done":e.overdue?" overdue":e.planned?" planned":""); row.appendChild(dot); });
+      cell.appendChild(row);
+      const cnt=document.createElement("div"); cnt.className="cal-count"; cnt.textContent=dayEv.length; cell.appendChild(cnt);
+    }
+    grid.appendChild(cell);
+  }
+}
+function prevMonth(){ calMonth--; if(calMonth<0){calMonth=11;calYear--;} renderCalendar(); }
+function nextMonth(){ calMonth++; if(calMonth>11){calMonth=0;calYear++;} renderCalendar(); }
+
+// ================================================================
+// DAY SHEET
+// ================================================================
+function openDaySheet(dateKey, dayEvents) {
+  const [y,m,d]=dateKey.split("-").map(Number), dow=new Date(y,m-1,d).getDay();
+  document.getElementById("sheetTitle").textContent=`יום ${HEB_DAYS[dow]}, ${d} ב${HEB_MONTHS[m-1]} ${y}`;
+  const content=document.getElementById("sheetContent");
+  if(!dayEvents.length){
+    content.innerHTML=`<div class="empty-state" style="padding:30px 20px;"><div class="empty-icon">📋</div><div class="empty-text">אין פעולות ביום זה</div></div>`;
+  } else {
+    const colors=["","#7c3aed","#7c3aed","#f59e0b","#10b981"];
+    content.innerHTML=dayEvents.map(ev=>{
+      const s=getProcStep(ev.proc), barColor=ev.done?"#10b981":ev.planned?"#f59e0b":colors[s]||"#2563eb";
+      const badge=ev.done?`<span class="proc-done-badge">✅ בוצע</span>`:ev.planned?`<span class="proc-planned-badge">📅 מתוכנן</span>`:"";
+      const icons=(ev.proc.withTEE?"🔊":"")+( ev.proc.withAnesthesia?"⚕️":"");
+      return `<div class="proc-item" onclick="openAssignFromSheet(${ev.pi},${ev.ri})">
+        <div class="proc-color-bar" style="background:${barColor};"></div>
+        <div class="proc-info">
+          <div class="proc-name">${esc(ev.name)}</div>
+          <span class="proc-type-badge">${esc(procName(ev.proc))}</span>
+          ${ev.proc.performingDoctor?`<div class="proc-meta">🩺 ${esc(ev.proc.performingDoctor)}</div>`:""}
+          ${icons?`<div class="proc-meta">${icons}</div>`:""}
+          <div class="proc-meta">${stepLabel(s)}</div>
+        </div>${badge}
+      </div>`;
+    }).join("");
+  }
+  document.getElementById("daySheet").classList.add("open");
+}
+function closeSheet(){ document.getElementById("daySheet").classList.remove("open"); }
+function openAssignFromSheet(pi,ri){ closeSheet(); openAssign(pi,ri); }
+
+// ================================================================
+// WAITING
+// ================================================================
+function getUnscheduled(){
+  const res={};
+  patients.forEach((pt,pi)=>{
+    if(pt.cancelled)return;
+    (pt.procedures||[]).forEach((proc,ri)=>{
+      if(proc.archived||proc.cancelled||proc.step4_date||proc.plannedDate)return;
+      const t=procName(proc); if(!res[t])res[t]=[];
+      res[t].push({pi,ri,name:pt.name,proc,hmo:pt.hmo||""});
+    });
+  });
+  Object.keys(res).forEach(t=>res[t].sort((a,b)=>sidePriority(a.proc)-sidePriority(b.proc)));
+  return res;
+}
+function renderWaiting(){
+  const byType=getUnscheduled(), types=Object.keys(byType).sort();
+  const total=types.reduce((s,t)=>s+byType[t].length,0);
+  const badge=document.getElementById("waitingBadge"); badge.textContent=total; badge.style.display=total>0?"flex":"none";
+  const container=document.getElementById("waitingList");
+  if(!total){ container.innerHTML=`<div class="empty-state"><div class="empty-icon">✅</div><div class="empty-text">כל הפעולות מתוזמנות</div><div class="empty-sub">אין מטופלים הממתינים לשיבוץ כרגע</div></div>`; return; }
+  container.innerHTML=`<p class="section-title">סה"כ ${total} פעולות ממתינות</p>`+types.map(type=>{
+    const items=byType[type];
+    return `<div class="waiting-group"><div class="waiting-group-title">${esc(type)}<span class="group-count">${items.length}</span></div>`+
+    items.map(item=>{
+      const s=getProcStep(item.proc), pri=sidePriority(item.proc);
+      const priClass=pri<=2?"priority-high":pri<=4?"priority-med":"priority-low";
+      const reqs=item.proc.requirements||{};
+      const flags=[
+        `<span class="flag-chip flag-step${s}">${stepLabel(s)}</span>`,
+        item.proc.pendingDiscussion?`<span class="flag-chip flag-disc">✋ ממתין לדיון</span>`:"",
+        reqs.allergy&&reqs.allergy.value?`<span class="flag-chip flag-allergy">🚨 רגישויות</span>`:"",
+        reqs.anticoag&&reqs.anticoag.value?`<span class="flag-chip flag-anticoag">💊 אנטיקואגולציה</span>`:"",
+      ].filter(Boolean).join("");
+      const icons=(item.proc.withTEE?"🔊 ":"")+(item.proc.withAnesthesia?"⚕️ ":"");
+      return `<div class="waiting-card ${priClass}" onclick="openAssign(${item.pi},${item.ri})">
+        <div class="waiting-name">${esc(item.name)}</div>
+        <div class="waiting-meta">${icons}${item.hmo?esc(item.hmo):""}</div>
+        <div class="waiting-flags">${flags}</div>
+        <button class="assign-fab" onclick="event.stopPropagation();openAssign(${item.pi},${item.ri})">📅</button>
+      </div>`;
+    }).join("")+"</div>";
+  }).join("");
+}
+
+// ================================================================
+// ASSIGN
+// ================================================================
+function openAssign(pi,ri){
+  const pt=patients[pi], proc=pt&&pt.procedures&&pt.procedures[ri]; if(!proc)return;
+  _assignTarget={pi,ri,proc};
+  document.getElementById("assignTitle").textContent=esc(pt.name);
+  document.getElementById("assignSub").textContent=procName(proc)+" · "+stepLabel(getProcStep(proc));
+  const t=new Date();
+  document.getElementById("assignDate").value=proc.step4_date||proc.plannedDate||dateKey(t.getFullYear(),t.getMonth(),t.getDate());
+  document.getElementById("btnConfirmAssign").disabled=false;
+  document.getElementById("assignModal").classList.add("open");
+}
+function closeAssign(){ document.getElementById("assignModal").classList.remove("open"); _assignTarget=null; }
+async function confirmAssign(){
+  if(!_assignTarget)return;
+  const newDate=document.getElementById("assignDate").value; if(!newDate)return;
+  const {pi,ri,proc}=_assignTarget, s=getProcStep(proc);
+  if(s===4) proc.step4_date=newDate; else proc.plannedDate=newDate;
+  if(!proc.history)proc.history=[];
+  proc.history.unshift({date:fmtDate(new Date().toISOString().slice(0,10)),msg:`תאריך נקבע: ${fmtDate(newDate)} (פלאפון)`,user:googleUser||""});
+  closeAssign(); renderCalendar(); renderWaiting();
+  await saveToGDrive();
+}
+
+// ================================================================
+// SAVE
+// ================================================================
+async function saveToGDrive(){
+  if(!googleToken||!selectedFile||!encKey)return;
+  const sav=document.getElementById("savingIndicator"); sav.classList.add("show");
+  try {
+    const content=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+    const plain=await decryptText(content);
+    const data=JSON.parse(plain);
+    data.patients=patients; data._mobileLastSave=new Date().toISOString(); data._mobileUser=googleUser;
+    await gPatch(selectedFile.id, await encryptText(JSON.stringify(data)));
+    showToast("✅ נשמר ב-Google Drive");
+  } catch(e) { showToast("❌ "+e.message); }
+  finally { sav.classList.remove("show"); }
+}
+
+async function refreshData(){
+  if(!googleToken||!selectedFile||!encKey)return;
+  showToast("🔄 מרענן...");
+  try {
+    const content=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+    patients=JSON.parse(await decryptText(content)).patients||[];
+    renderCalendar(); renderWaiting(); showToast("✅ עודכן");
+  } catch(e){ showToast("❌ "+e.message); }
+}
+
+// ================================================================
+// UI
+// ================================================================
+function switchTab(tab){
+  document.querySelectorAll(".tab-pane").forEach(p=>p.classList.remove("active"));
+  document.querySelectorAll(".tab-btn").forEach(b=>b.classList.remove("active"));
+  document.getElementById(tab==="cal"?"tabCalendar":"tabWaiting").classList.add("active");
+  document.getElementById(tab==="cal"?"tabBtnCal":"tabBtnWaiting").classList.add("active");
+}
+function showToast(msg,ms=2500){
+  const t=document.getElementById("statusToast"); t.textContent=msg; t.classList.add("show");
+  setTimeout(()=>t.classList.remove("show"),ms);
+}
+</script>
+</body>
+</html>
