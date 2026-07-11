@@ -453,25 +453,35 @@ async function doLogin(){
     await initEnc(pass,content1);
     const parsed1=JSON.parse(await decryptText(content1));
 
-    // המתן 2 שניות וקרא שוב – Drive עלול להחזיר גרסה ישנה בקריאה הראשונה
-    document.getElementById("loadingText").textContent="מוודא נתונים עדכניים...";
-    await new Promise(r=>setTimeout(r,2000));
-    let parsed=parsed1;
-    try{
-      const content2=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
-      const parsed2=JSON.parse(await decryptText(content2));
-      // קח את הגרסה החדשה יותר לפי _version
-      const v1=parsed1._version||0, v2=parsed2._version||0;
-      parsed = v2>=v1 ? parsed2 : parsed1;
-      console.log("Version check: v1="+v1+", v2="+v2+", using v"+Math.max(v1,v2));
-    }catch(e2){ console.warn("Second read failed, using first:", e2.message); }
+    patients=parsed1.patients||[];
+    _appSettings=parsed1.appSettings||{};
+    _lastLoadedVersion=parsed1._version||0;
 
-    patients=parsed.patients||[];
-    _appSettings=parsed.appSettings||{};
-    // הצג רשימת משתמשים
+    // הצג רשימת משתמשים מיד – בלי לחכות לקריאה השנייה
     showScreen("loginScreen");
     buildUserList(_appSettings.users||[]);
     showStep(4);
+
+    // קריאה שנייה ברקע אחרי כניסת המשתמש – Drive עלול להחזיר גרסה ישנה בראשונה
+    setTimeout(async()=>{
+      try{
+        const content2=await gGetText("https://www.googleapis.com/drive/v3/files/"+selectedFile.id+"?alt=media");
+        const parsed2=JSON.parse(await decryptText(content2));
+        const v1=parsed1._version||0, v2=parsed2._version||0;
+        if(v2>v1){
+          console.log("Background refresh: newer version found v"+v2+" > v"+v1);
+          patients=parsed2.patients||[];
+          _lastLoadedVersion=v2;
+          // אם כבר בתוך האפליקציה – עדכן תצוגה
+          if(document.getElementById("appScreen").classList.contains("active")){
+            renderCalendar(); renderWaiting();
+            showToast("🔄 נתונים עודכנו");
+          }
+        } else {
+          console.log("Background refresh: same version v"+v1+", no update needed");
+        }
+      }catch(e2){ console.warn("Background refresh failed:", e2.message); }
+    }, 3000); // 3 שניות אחרי הכניסה
   }catch(e){
     showScreen("loginScreen"); showStep(3);
     showError(e.message.includes("סיסמ")||e.message.toLowerCase().includes("decrypt")?"❌ סיסמת הצפנה שגויה":"❌ "+e.message);
@@ -587,7 +597,7 @@ async function silentRefresh(){
   // לא מרענן אם יש שינויים שממתינים לשמירה – קודם שמור, אחר כך טען
   if(_hasPendingChanges){
     console.log("silentRefresh: pending changes – saving first");
-    await saveToGDrive();
+    saveToGDriveBackground();
     return;
   }
   _isSyncing=true;
@@ -808,7 +818,7 @@ function handleDragEnd(e){
         proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך שונה: "+fmtDate(oldDate)+" ← "+fmtDate(newDate)+" · מובייל",user:mobileUser||googleUser||""});
         markDirty(pi,ri);
         renderCalendar(); renderWaiting();
-        saveToGDrive();
+        saveToGDriveBackground();
         showToast("✅ הועבר ל-"+fmtDate(newDate));
       }
     }
@@ -958,7 +968,7 @@ function setupSheetItemDrag(handle, item, fromIdx, sorted, dateKey, rebuild){
 
     rebuild();
     renderCalendar();
-    saveToGDrive();
+    saveToGDriveBackground();
     showToast("✅ סדר עודכן");
   },{passive:true});
 }
@@ -973,7 +983,7 @@ async function updateDateFromSheet(pi,ri,newDate,isPlanned){
   markDirty(pi,ri);
   closeSheet("daySheet");
   renderCalendar(); renderWaiting();
-  await saveToGDrive();
+  saveToGDriveBackground();
 }
 
 function closeSheet(id){ document.getElementById(id).classList.remove("open"); }
@@ -1112,7 +1122,7 @@ async function confirmAssign(){
   proc.history.unshift({date:fmtDate(todayKey()),msg:"תאריך נקבע: "+fmtDate(newDate)+" · מובייל",user:mobileUser||googleUser||""});
   markDirty(pi,ri);
   closeModal("assignModal"); renderCalendar(); renderWaiting();
-  await saveToGDrive();
+  saveToGDriveBackground();
 }
 
 // ================================================================
@@ -1124,6 +1134,11 @@ let _hasPendingChanges = false; // האם יש שינויים לשמירה
 function markDirty(pi, ri){
   // פשוט: סמן שיש שינויים. השמירה תשלח את כל patients
   _hasPendingChanges = true;
+}
+
+// ── שמירה ברקע – לא חוסמת את המשתמש ──
+function saveToGDriveBackground(){
+  saveToGDrive().catch(e=>console.error("Background save error:",e));
 }
 
 async function saveToGDrive(){
@@ -1182,7 +1197,7 @@ function reAuthGoogle(){
       if(resp.error){ showToast("❌ כניסה מחדש נכשלה"); return; }
       googleToken=resp.access_token;
       showToast("✅ מחובר מחדש");
-      if(_pendingSave){ _pendingSave=false; await saveToGDrive(); }
+      if(_pendingSave){ _pendingSave=false; saveToGDriveBackground(); }
     }
   }).requestAccessToken({prompt:""});
 }
